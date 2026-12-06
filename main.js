@@ -63,20 +63,29 @@ function clampToScreen(x, y, w, h) {
   };
 }
 
+// pin the window to exactly w x h so nothing (dragging, DPI changes) can make it grow
+function setFixedBounds(x, y, w, h) {
+  win.setMinimumSize(1, 1);
+  win.setMaximumSize(10000, 10000);
+  win.setBounds({ x, y, width: w, height: h });
+  win.setMinimumSize(w, h);
+  win.setMaximumSize(w, h);
+}
+
 function placeWindow() {
   if (!win) return;
   const { w, h } = winSize();
   if (settings.corner === 'custom' && settings.pos) {
     // pos is where the pet's feet are (bottom-center of the window), so resizing keeps it in place
     const p = clampToScreen(settings.pos.cx - w / 2, settings.pos.by - h, w, h);
-    win.setBounds({ x: p.x, y: p.y, width: w, height: h });
+    setFixedBounds(p.x, p.y, w, h);
     return;
   }
   const wa = screen.getPrimaryDisplay().workArea;
   const m = 4;
   const x = settings.corner.endsWith('left') ? wa.x + m : wa.x + wa.width - w - m;
   const y = settings.corner.startsWith('top') ? wa.y + m : wa.y + wa.height - h;
-  win.setBounds({ x, y, width: w, height: h });
+  setFixedBounds(x, y, w, h);
 }
 
 // ---------- dragging the pet around ----------
@@ -85,10 +94,13 @@ ipcMain.on('drag-start', () => {
   if (!win || drag) return;
   const c = screen.getCursorScreenPoint();
   const [wx, wy] = win.getPosition();
-  drag = { ox: c.x - wx, oy: c.y - wy, lastX: c.x, timer: null };
+  // On Windows with display scaling (125%, 150%…) setPosition() makes a frameless window creep
+  // bigger on every call, so always set the full bounds with the fixed size instead.
+  const { w, h } = winSize();
+  drag = { ox: c.x - wx, oy: c.y - wy, lastX: c.x, timer: null, w, h };
   drag.timer = setInterval(() => {
     const p = screen.getCursorScreenPoint();
-    win.setPosition(Math.round(p.x - drag.ox), Math.round(p.y - drag.oy));
+    win.setBounds({ x: Math.round(p.x - drag.ox), y: Math.round(p.y - drag.oy), width: drag.w, height: drag.h });
     send({ type: 'drag', vx: p.x - drag.lastX });
     drag.lastX = p.x;
   }, 16);
@@ -100,7 +112,7 @@ ipcMain.on('drag-end', () => {
   const [x, y] = win.getPosition();
   const { w, h } = winSize();
   const p = clampToScreen(x, y, w, h);
-  win.setPosition(p.x, p.y);
+  setFixedBounds(p.x, p.y, w, h);
   settings.corner = 'custom';
   settings.pos = { cx: p.x + w / 2, by: p.y + h };
   saveSettings();

@@ -1,6 +1,6 @@
 {
   "name": "desk-pet",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "A little 3D desk pet that shows what Claude is doing and pops up your notifications",
   "main": "main.js",
   "scripts": {
