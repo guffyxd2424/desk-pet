@@ -1,11 +1,9 @@
 # Builds the Windows installer and both Mac apps, then publishes them as a GitHub release.
-# Runs when package.json changes on main (or by hand). If that version has no release yet,
-# it builds and publishes one. Installed pets pick the release up within ~6 hours.
+# Run it by hand from the Actions tab ("Run workflow"). If the version in package.json has no
+# release yet, it builds the Windows installer and both Mac apps and publishes them.
+# Installed pets pick the release up within ~6 hours.
 name: Release
 on:
-  push:
-    branches: [main]
-    paths: ['package.json']
   workflow_dispatch:
 
 permissions:
