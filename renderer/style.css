@@ -62,3 +62,5 @@ html, body {
 }
 .bubble.oops { background: #ffe9e4; color: #6a2a1f; }
 .bubble.oops::after { background: #ffe9e4; }
+.bubble.done { background: #e6f8e4; color: #1f4a22; box-shadow: 0 3px 0 #c6e6c1, 0 6px 14px rgba(20, 70, 30, 0.18); animation: wiggle 2.4s ease-in-out infinite; }
+.bubble.done::after { background: #e6f8e4; box-shadow: 3px 3px 0 #c6e6c1; }

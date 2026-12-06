@@ -118,7 +118,8 @@ function userState() {
 }
 function revertToBase() { setState(userState(), { source: 'user' }); }
 
-function setState(next, { text, ttl, alert, then, source: src } = {}) {
+let sticky = false;      // a 'done' that waits for you
+function setState(next, { text, ttl, alert, then, source: src, sticky: stick } = {}) {
   src = src || 'claude';
   // Claude going quiet hands the pet back to whatever you're doing
   if (src === 'claude' && next === 'idle' && !text) { next = userState(); src = 'user'; }
@@ -127,21 +128,24 @@ function setState(next, { text, ttl, alert, then, source: src } = {}) {
   source = src;
   clearTimeout(revertTimer);
   if (next !== 'notify') resumeState = null;
+  sticky = !!stick && next === 'done';
   state = next;
   stateSince = performance.now();
   lastActivity = performance.now();
   fidget = null;
   zzz.classList.toggle('hidden', next !== 'sleeping');
   if (next === 'thinking' || next === 'sleeping' || (next === 'idle' && !text) || (src === 'user' && !text)) hideBubble();
-  if (text && next !== 'thinking') showBubble({ text, kind: alert ? 'alert' : (next === 'oops' ? 'oops' : '') });
+  if (text && next !== 'thinking') showBubble({ text, kind: alert ? 'alert' : next === 'oops' ? 'oops' : sticky ? 'done' : '' });
   if (next === 'asking' && alert) SOUNDS.asking();
-  if (next === 'done') SOUNDS.done();
+  if (next === 'done' && !arguments[1]?.quiet) SOUNDS.done();
   if (next === 'oops') SOUNDS.oops();
   if (ttl) revertTimer = setTimeout(() => (then ? setState(then) : revertToBase()), ttl);
+  // a waiting 'done' gives up after 20 minutes
+  if (sticky) revertTimer = setTimeout(revertToBase, 20 * 60 * 1000);
 }
 
 function notify({ app, title, body }) {
-  if (state !== 'notify') resumeState = { state, source, text: bubble.classList.contains('hidden') ? '' : bubbleText.textContent, alert: bubble.classList.contains('alert') };
+  if (state !== 'notify') resumeState = { state, source, sticky, text: bubble.classList.contains('hidden') ? '' : bubbleText.textContent, alert: bubble.classList.contains('alert') };
   clearTimeout(revertTimer);
   state = 'notify';
   stateSince = performance.now();
@@ -151,13 +155,17 @@ function notify({ app, title, body }) {
   revertTimer = setTimeout(() => {
     const r = resumeState || { state: 'idle' };
     resumeState = null;
+    if (r.state === 'done' && r.sticky) return setState('done', { text: r.text, sticky: true, quiet: true });
     if (['notify', 'done', 'oops'].includes(r.state) || r.source === 'user') return revertToBase();
     setState(r.state, { text: r.text, alert: r.alert });
   }, 8000);
 }
 
-function onActivity(mode) {
+const CLAUDE_PLACES = ['Claude', 'terminal', 'coding'];
+function onActivity(mode, label) {
   userMode = mode;
+  // you switched back to Claude (app, terminal or editor): the "done" has been seen
+  if (state === 'done' && sticky && CLAUDE_PLACES.includes(label)) { setTimeout(() => { if (state === 'done' && sticky) revertToBase(); }, 1500); return; }
   // only take over when Claude isn't in the middle of something and nothing needs your attention
   if (source === 'user' || state === 'idle' || (state === 'sleeping' && mode !== 'away')) revertToBase();
 }
@@ -178,7 +186,7 @@ if (window.pet) {
     else if (msg.type === 'scale') applyScale(msg.scale);
     else if (msg.type === 'character') useCharacter(msg.id);
     else if (msg.type === 'night') nightEnabled = msg.enabled;
-    else if (msg.type === 'activity') onActivity(msg.mode);
+    else if (msg.type === 'activity') onActivity(msg.mode, msg.label);
     else if (msg.type === 'drag') dragVx = msg.vx;
   });
   window.pet.ready && window.pet.ready();
@@ -275,7 +283,8 @@ function pose(t, st, age, night, yawn) {
     }
     case 'done':
       p.happy = 1; p.sparkle = 1;
-      p.hop = Math.max(0, Math.sin(t * 6)) * 0.22 * Math.max(0, 1 - age / 2.5);
+      // a burst of hops, then (if it's waiting for you) another little cheer every 6 seconds
+      p.hop = Math.max(0, Math.sin(t * 6)) * 0.22 * Math.max(0, 1 - (sticky ? age % 6 : age) / 2.5);
       p.armLz = -2.4 + Math.sin(t * 6) * 0.2; p.armRz = 2.4 - Math.sin(t * 6) * 0.2;
       p.mouth = 0.6; p.tailAmp = 0.3; p.tailSpeed = 5;
       break;

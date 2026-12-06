@@ -211,7 +211,8 @@ function handleHook(ev) {
     }
     case 'Stop': case 'SubagentStop':
       if (e === 'SubagentStop') return;
-      return send({ type: 'state', state: 'done', text: 'All done!', ttl: 6000 });
+      // stays up until you click the pet or come back to Claude, so you notice it from other tabs
+      return send({ type: 'state', state: 'done', text: 'Claude is done! ✓', sticky: true });
     case 'SessionEnd': return send({ type: 'state', state: 'idle' });
     default:
       if (ev.state) return send({ type: 'state', state: ev.state, text: ev.text, ttl: ev.ttl, then: ev.then });
@@ -295,7 +296,11 @@ function createTray() {
 // ---------- notifications ----------
 function startWatcher() {
   if (watcher) return;
-  const onNote = (n) => send({ type: 'notify', ...n });
+  const onNote = (n) => {
+    // the Claude desktop app's "response finished" notifications count as Claude being done
+    if (n.app === 'Claude') return send({ type: 'state', state: 'done', text: n.title ? 'Claude: ' + n.title : 'Claude is done! ✓', sticky: true });
+    send({ type: 'notify', ...n });
+  };
   const onErr = (err) => {
     console.error('[notif]', err);
     if (err === 'needs-full-disk-access') send({ type: 'state', state: 'asking', text: 'To show notifications, allow Desk Pet in Full Disk Access (right-click me)', ttl: 9000 });

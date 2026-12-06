@@ -16,7 +16,7 @@ Pick from 8 characters: red panda, duck, crab, turtle, rabbit, otter, whale and 
 | Claude runs commands          | wears a hard hat and taps a hammer                            |
 | Claude needs your answer      | waves, bounces, shows "!" and plays a chime                   |
 | something failed              | gets a sweat drop and covers its cheeks                       |
-| Claude is done                | happy eyes, arms up, sparkles                                 |
+| Claude is done                | cheers with sparkles and a green "Claude is done! ✓" bubble that waits until you click the pet or switch back to Claude |
 | a notification arrives        | holds up a phone with the app, sender and message             |
 | it's 10 PM – 6 AM             | wears a nightcap, droopy eyes, yawns, naps sooner             |
 | nothing happens for a while   | small fidgets (wave, stretch, hop), then naps                 |
