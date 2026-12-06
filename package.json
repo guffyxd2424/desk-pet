@@ -1,0 +1,69 @@
+{
+  "name": "desk-pet",
+  "version": "2.1.0",
+  "description": "A little 3D desk pet that shows what Claude is doing and pops up your notifications",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "keywords": [],
+  "author": "Desk Pet",
+  "license": "MIT",
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "three": "^0.187.0"
+  },
+  "productName": "Desk Pet",
+  "build": {
+    "appId": "com.deskpet.app",
+    "productName": "Desk Pet",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "hooks.js",
+      "notif-watcher.js",
+      "renderer/**",
+      "assets/**",
+      "package.json",
+      "activity.js",
+      "updater.js"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "DeskPet-Setup-${version}.exe",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Desk Pet",
+      "runAfterFinish": true
+    }
+  },
+  "dependencies": {
+    "bplist-parser": "^0.7.0"
+  },
+  "deskpet": {
+    "updateRepo": "guffyxd2424/desk-pet"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/guffyxd2424/desk-pet.git"
+  }
+}

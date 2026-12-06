@@ -1,0 +1,57 @@
+# Desk Pet
+
+A little 3D clay-style buddy for the corner of your screen. It shows what Claude is doing and pops up your notifications.
+Pick from 8 characters: red panda, duck, crab, turtle, rabbit, otter, whale and koala.
+
+| When…                         | your pet…                                                     |
+|-------------------------------|---------------------------------------------------------------|
+| you're coding, writing docs or email | types on its little laptop (it follows the app in front)   |
+| you're in a terminal or design app   | wears a hard hat and taps a hammer                        |
+| you're browsing                      | peers through a magnifying glass                          |
+| you're watching videos or gaming     | relaxes                                                   |
+| you step away for 3 minutes          | naps until you're back                                    |
+| Claude is thinking            | rests a paw on its chin or looks up, under a thought cloud    |
+| Claude is writing / generating| types on a little laptop                                      |
+| Claude is reading / searching | peers through a magnifying glass                              |
+| Claude runs commands          | wears a hard hat and taps a hammer                            |
+| Claude needs your answer      | waves, bounces, shows "!" and plays a chime                   |
+| something failed              | gets a sweat drop and covers its cheeks                       |
+| Claude is done                | happy eyes, arms up, sparkles                                 |
+| a notification arrives        | holds up a phone with the app, sender and message             |
+| it's 10 PM – 6 AM             | wears a nightcap, droopy eyes, yawns, naps sooner             |
+| nothing happens for a while   | small fidgets (wave, stretch, hop), then naps                 |
+
+## Download
+Get the newest version from the [Releases page](https://github.com/guffyxd2424/desk-pet/releases/latest):
+- **Windows 10/11**: `DeskPet-Setup-<version>.exe`
+- **Mac with Apple Silicon (M1–M4)**: `DeskPet-mac-arm64-<version>.zip`
+- **Mac with Intel**: `DeskPet-mac-x64-<version>.zip`
+
+Installed pets keep themselves up to date.
+
+## Install on Mac
+1. Unzip and drag **Desk Pet.app** into **Applications**.
+2. Open it. macOS will say it can't verify the developer. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** (older macOS: right-click the app → Open).
+3. The pet appears in the bottom-right corner; its menu is in the menu bar (and on right-click).
+4. For notifications (including iPhone ones via iPhone Mirroring), right-click → **Allow notifications (Full Disk Access)…** and switch Desk Pet on.
+
+## Install (Windows 10/11)
+1. Run `DeskPet-Setup-2.0.0.exe`. Windows may say "Windows protected your PC" because the app isn't signed: click **More info → Run anyway**.
+2. The pet appears in the bottom-right corner. Right-click it → **Character** to choose your buddy.
+3. Right-click → **Connect to Claude Code (install hooks)**, then restart any open Claude Code sessions.
+4. Optional: right-click → **Start with Windows**.
+
+Uninstall from Settings → Apps → Desk Pet. (Do "Remove Claude Code hooks" first if you connected it.)
+
+## How it works
+- **Claude Code**: "Connect" adds small hooks to `%USERPROFILE%\.claude\settings.json` (a backup is saved as `settings.json.before-redpanda.bak`). Each hook sends the event to the pet on `127.0.0.1:47823`, your own computer only.
+- **Notifications**: the pet checks for new Windows notifications every couple of seconds by reading a copy of Windows' notification list (it never changes it). **Phone notifications** come through Windows' **Phone Link** app: pair your phone and turn on its notifications there.
+- **Work along with me**: the pet follows the app in front and whether you've typed or moved the mouse in the last 45 seconds. Claude's moments (needs your answer, done, oops) and notifications always take over first, and while Claude is busy its actions win. Nothing is recorded or sent anywhere. Turn it off in the right-click menu.
+- Click the pet to dismiss a bubble or boop it. Right-click for the menu: character, corner, size, sound, night mode, animation previews, quit.
+
+## Send your own states
+```
+curl.exe -X POST http://127.0.0.1:47823/state/writing -d "{\"text\":\"Drafting\"}"
+curl.exe -X POST http://127.0.0.1:47823/notify -d "{\"app\":\"Build\",\"title\":\"CI\",\"body\":\"Passed\"}"
+```
+States: idle, thinking, working, writing, reading, asking, done, oops, sleeping.

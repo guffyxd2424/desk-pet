@@ -1,0 +1,471 @@
+import * as THREE from './vendor/three.module.js';
+import { buildCharacter, CHARACTERS } from './characters.js';
+
+// ------------------------------------------------------------------
+// Scene
+// ------------------------------------------------------------------
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, premultipliedAlpha: false });
+renderer.setClearColor(0x000000, 0);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(26, 300 / 360, 0.1, 100);
+camera.position.set(0, 2.5, 9.9);
+camera.lookAt(new THREE.Vector3(0, 1.75, 0));
+
+scene.add(new THREE.HemisphereLight(0xfff4ea, 0xc9a089, 1.5));
+const key = new THREE.DirectionalLight(0xffe6cf, 2.3); key.position.set(3, 6, 6); scene.add(key);
+const fill = new THREE.DirectionalLight(0xd9e6ff, 0.7); fill.position.set(-5, 2, 3); scene.add(fill);
+const rim = new THREE.DirectionalLight(0xffffff, 1.2); rim.position.set(-2, 4, -6); scene.add(rim);
+
+const qs = new URLSearchParams(location.search);
+let R = null; // current character rig
+function useCharacter(id) {
+  if (!CHARACTERS.some((c) => c.id === id)) id = 'redpanda';
+  if (R && R.id === id) return;
+  if (R) { scene.remove(R.root); R.dispose(); }
+  R = buildCharacter(id);
+  scene.add(R.root);
+}
+useCharacter(qs.get('char') || 'redpanda');
+
+// ------------------------------------------------------------------
+// Bubble / zzz UI
+// ------------------------------------------------------------------
+const bubble = document.getElementById('bubble');
+const bubbleApp = document.getElementById('bubble-app');
+const bubbleText = document.getElementById('bubble-text');
+const zzz = document.getElementById('zzz');
+
+function showBubble({ text = '', app = '', title = '', body = '', kind = '' }) {
+  bubbleText.textContent = '';
+  if (title || body) {
+    const t = document.createElement('span'); t.className = 'title'; t.textContent = title;
+    const b = document.createElement('span'); b.className = 'body'; b.textContent = (title && body ? ' ' : '') + body;
+    bubbleText.append(t, b);
+  } else bubbleText.textContent = text;
+  bubbleApp.textContent = app;
+  bubble.className = 'bubble' + (app ? ' has-app' : '') + (kind ? ' ' + kind : '');
+}
+function hideBubble() { bubble.classList.add('hidden'); }
+
+// ------------------------------------------------------------------
+// Sounds
+// ------------------------------------------------------------------
+let muted = false;
+let actx = null;
+function chime(notes, type = 'sine', vol = 0.08) {
+  if (muted) return;
+  try {
+    actx = actx || new AudioContext();
+    const t0 = actx.currentTime;
+    notes.forEach(([f, dt, dur = 0.25]) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = type; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t0 + dt);
+      g.gain.linearRampToValueAtTime(vol, t0 + dt + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + dur);
+      o.connect(g).connect(actx.destination);
+      o.start(t0 + dt); o.stop(t0 + dt + dur + 0.05);
+    });
+  } catch {}
+}
+const SOUNDS = {
+  asking: () => chime([[880, 0], [1175, 0.14, 0.4]], 'triangle', 0.09),
+  notify: () => chime([[1318, 0, 0.18], [1568, 0.09, 0.3]], 'sine', 0.07),
+  done: () => chime([[784, 0], [988, 0.08], [1175, 0.16, 0.35]], 'sine', 0.06),
+  oops: () => chime([[523, 0, 0.18], [415, 0.12, 0.3]], 'triangle', 0.05),
+};
+
+// ------------------------------------------------------------------
+// Night mode: sleepy from 10 PM to 6 AM local time
+// ------------------------------------------------------------------
+let nightEnabled = true;
+const forceNight = qs.get('night') === '1';
+function isNight() {
+  if (forceNight) return true;
+  if (!nightEnabled) return false;
+  const h = new Date().getHours();
+  return h >= 22 || h < 6;
+}
+
+// ------------------------------------------------------------------
+// State machine
+// states: idle, thinking, working, writing, reading, asking, done, oops, notify, sleeping
+// ------------------------------------------------------------------
+let state = 'idle';
+let stateSince = performance.now();
+let lastActivity = performance.now();
+let revertTimer = null;
+let resumeState = null;
+let boopUntil = 0;
+let fidget = null, fidgetUntil = 0, nextFidget = performance.now() + 12000;
+
+// what the user is doing (from the foreground app + keyboard/mouse), and who set the current state
+let userMode = 'off';      // writing | reading | working | relax | idle | away | off
+let source = 'user';       // 'claude' or 'user'
+let lastClaude = 0;
+const CLAUDE_BUSY = ['thinking', 'working', 'writing', 'reading'];
+function userState() {
+  if (userMode === 'writing' || userMode === 'reading' || userMode === 'working') return userMode;
+  if (userMode === 'away') return 'sleeping';
+  return 'idle';
+}
+function revertToBase() { setState(userState(), { source: 'user' }); }
+
+function setState(next, { text, ttl, alert, then, source: src } = {}) {
+  src = src || 'claude';
+  // Claude going quiet hands the pet back to whatever you're doing
+  if (src === 'claude' && next === 'idle' && !text) { next = userState(); src = 'user'; }
+  if (src === 'user' && state === next && source === 'user' && !text) return;
+  if (src === 'claude') lastClaude = performance.now();
+  source = src;
+  clearTimeout(revertTimer);
+  if (next !== 'notify') resumeState = null;
+  state = next;
+  stateSince = performance.now();
+  lastActivity = performance.now();
+  fidget = null;
+  zzz.classList.toggle('hidden', next !== 'sleeping');
+  if (next === 'thinking' || next === 'sleeping' || (next === 'idle' && !text) || (src === 'user' && !text)) hideBubble();
+  if (text && next !== 'thinking') showBubble({ text, kind: alert ? 'alert' : (next === 'oops' ? 'oops' : '') });
+  if (next === 'asking' && alert) SOUNDS.asking();
+  if (next === 'done') SOUNDS.done();
+  if (next === 'oops') SOUNDS.oops();
+  if (ttl) revertTimer = setTimeout(() => (then ? setState(then) : revertToBase()), ttl);
+}
+
+function notify({ app, title, body }) {
+  if (state !== 'notify') resumeState = { state, source, text: bubble.classList.contains('hidden') ? '' : bubbleText.textContent, alert: bubble.classList.contains('alert') };
+  clearTimeout(revertTimer);
+  state = 'notify';
+  stateSince = performance.now();
+  zzz.classList.add('hidden');
+  showBubble({ app, title, body, kind: 'notify' });
+  SOUNDS.notify();
+  revertTimer = setTimeout(() => {
+    const r = resumeState || { state: 'idle' };
+    resumeState = null;
+    if (['notify', 'done', 'oops'].includes(r.state) || r.source === 'user') return revertToBase();
+    setState(r.state, { text: r.text, alert: r.alert });
+  }, 8000);
+}
+
+function onActivity(mode) {
+  userMode = mode;
+  // only take over when Claude isn't in the middle of something and nothing needs your attention
+  if (source === 'user' || state === 'idle' || (state === 'sleeping' && mode !== 'away')) revertToBase();
+}
+window.__activity = onActivity;
+window.__peek = () => state + '/' + source;
+
+function applyScale(sc) {
+  bubble.style.zoom = Math.max(0.74, Math.min(1, sc));
+  zzz.style.zoom = Math.max(0.6, sc);
+}
+if (qs.get('scale')) applyScale(+qs.get('scale'));
+
+if (window.pet) {
+  window.pet.on((msg) => {
+    if (msg.type === 'state') setState(msg.state, msg);
+    else if (msg.type === 'notify') notify(msg);
+    else if (msg.type === 'muted') muted = msg.muted;
+    else if (msg.type === 'scale') applyScale(msg.scale);
+    else if (msg.type === 'character') useCharacter(msg.id);
+    else if (msg.type === 'night') nightEnabled = msg.enabled;
+    else if (msg.type === 'activity') onActivity(msg.mode);
+  });
+  window.pet.ready && window.pet.ready();
+}
+if (qs.get('state')) {
+  const s = qs.get('state');
+  const demo = { asking: 'Need your answer!', working: 'Running npm test', writing: 'Writing main.js', reading: 'Reading notes.md', oops: 'Oops, that failed' };
+  if (s === 'notify') notify({ app: 'Phone', title: 'Mom', body: 'Dinner at 7?' });
+  else setState(s, { text: qs.get('text') || demo[s] || '', alert: s === 'asking' });
+}
+window.__setState = setState;
+window.__notify = notify;
+window.__char = useCharacter;
+
+// ------------------------------------------------------------------
+// Poses
+// ------------------------------------------------------------------
+const lerp = (a, b, k) => a + (b - a) * k;
+let nextBlink = 2000, blinkT = -1;
+let lookX = 0, lookY = 0, lookTX = 0, lookTY = 0, nextLook = 0;
+let nextYawn = performance.now() + 6000, yawnStart = -1e9;
+
+function pose(t, st, age, night, yawn) {
+  const p = {
+    bob: Math.sin(t * 2.0) * 0.025, squash: 1 + Math.sin(t * 2.0) * 0.015,
+    headZ: Math.sin(t * 0.7) * 0.05, headX: 0, headY: 0,
+    armLz: -0.35, armLx: 0, armRz: 0.35, armRx: 0,
+    earZ: 0, tailAmp: 0.08, tailSpeed: 1.4,
+    eyes: 1, happy: 0, mouth: 0, gazeY: 0,
+    hat: 0, hammer: 0, cloud: 0, phone: 0, sparkle: 0, bang: 0, hop: 0, lean: 0,
+    laptop: 0, magnifier: 0, sweat: 0, nightcap: 0, shiver: 0,
+  };
+  switch (st) {
+    case 'idle':
+      if (fidget === 'wave') { p.armRz = 2.4 + Math.sin(t * 9) * 0.35; p.mouth = 0.6; p.headZ = 0.12; }
+      else if (fidget === 'stretch') { p.armLz = -2.8; p.armRz = 2.8; p.squash = 1.06; p.eyes = 0.2; p.mouth = 0.5; }
+      else if (fidget === 'hop') { p.hop = Math.max(0, Math.sin(t * 7)) * 0.16; p.happy = 1; p.mouth = 0.5; }
+      else if (fidget === 'look') { p.headY = Math.sin(t * 2) * 0.5; p.eyes = 1.1; }
+      break;
+    case 'thinking': {
+      // alternates between "paw on chin" and "looking up, tapping"
+      const phase = Math.floor(age / 4) % 2;
+      p.cloud = 1;
+      if (phase === 0) {
+        p.headZ = 0.18 + Math.sin(t * 1.3) * 0.04; p.headX = -0.12;
+        p.armRz = 0.2; p.armRx = -2.2; p.eyes = 0.75;
+      } else {
+        p.headX = -0.22; p.headZ = -0.08; p.gazeY = 1; p.eyes = 1;
+        p.armLx = -0.5; p.armLz = -0.2 + Math.sin(t * 6) * 0.08; p.mouth = 0.15;
+      }
+      p.tailAmp = 0.12; p.tailSpeed = 1.0;
+      break;
+    }
+    case 'working': {
+      p.hat = 1; p.hammer = 1;
+      const tap = Math.pow(Math.max(0, Math.sin(t * 7.5)), 3);
+      p.armRz = 2.3 - tap * 1.0; p.armRx = -0.35;
+      p.armLx = -0.9 + Math.sin(t * 7.5) * 0.05; p.armLz = -0.25;
+      p.headX = 0.18; p.headZ = Math.sin(t * 3.75) * 0.04;
+      p.bob = Math.abs(Math.sin(t * 7.5)) * 0.03; p.lean = 0.06;
+      p.tailAmp = 0.14; p.tailSpeed = 3.5; p.mouth = 0.15;
+      break;
+    }
+    case 'writing': {
+      // typing away on a little laptop
+      p.laptop = 1;
+      const a = Math.sin(t * 16), b = Math.sin(t * 16 + Math.PI);
+      p.armLx = -1.15 + Math.max(0, a) * 0.18; p.armLz = -0.1;
+      p.armRx = -1.15 + Math.max(0, b) * 0.18; p.armRz = 0.1;
+      p.headX = 0.28; p.headZ = Math.sin(t * 1.1) * 0.06;
+      p.gazeY = -1; p.lean = 0.08;
+      p.bob = Math.abs(Math.sin(t * 8)) * 0.012;
+      p.tailAmp = 0.12; p.tailSpeed = 2.5; p.mouth = 0.1;
+      break;
+    }
+    case 'reading': {
+      // peering through a magnifying glass, scanning left and right
+      p.magnifier = 1;
+      p.armRx = -1.55; p.armRz = 0.55 + Math.sin(t * 1.6) * 0.15;
+      p.headY = Math.sin(t * 1.6) * 0.28; p.headX = 0.08;
+      p.armLz = -0.45; p.eyes = 1.15; p.lean = 0.05;
+      p.tailAmp = 0.1; p.tailSpeed = 1.8;
+      break;
+    }
+    case 'asking': {
+      const wave = Math.sin(t * 9);
+      p.armRz = 2.5 + wave * 0.35; p.armRx = -0.3;
+      p.hop = Math.max(0, Math.sin(t * 4.5)) * 0.14;
+      p.squash = 1 - p.hop * 0.25;
+      p.headZ = Math.sin(t * 2.2) * 0.12;
+      p.earZ = 0.15; p.eyes = 1.15; p.mouth = 0.8; p.bang = 1;
+      p.tailAmp = 0.25; p.tailSpeed = 6;
+      break;
+    }
+    case 'done':
+      p.happy = 1; p.sparkle = 1;
+      p.hop = Math.max(0, Math.sin(t * 6)) * 0.22 * Math.max(0, 1 - age / 2.5);
+      p.armLz = -2.4 + Math.sin(t * 6) * 0.2; p.armRz = 2.4 - Math.sin(t * 6) * 0.2;
+      p.mouth = 0.6; p.tailAmp = 0.3; p.tailSpeed = 5;
+      break;
+    case 'oops':
+      // worried: sweat drop, paws on cheeks, little shiver
+      p.sweat = 1; p.shiver = 1;
+      p.armLx = -2.5; p.armLz = -0.35; p.armRx = -2.5; p.armRz = 0.35;
+      p.eyes = 1.2; p.mouth = 0.5; p.earZ = -0.25; p.headX = 0.05;
+      p.tailAmp = 0.04; p.tailSpeed = 8;
+      break;
+    case 'notify':
+      p.phone = 1;
+      p.armLz = 0.55; p.armLx = -1.25; p.armRz = -0.55; p.armRx = -1.25;
+      p.headX = 0.12; p.headZ = 0.1 + Math.sin(t * 1.5) * 0.05;
+      p.eyes = 1.1; p.earZ = 0.12; p.mouth = 0.35;
+      p.tailAmp = 0.18; p.tailSpeed = 3;
+      break;
+    case 'sleeping':
+      p.eyes = 0;
+      p.headX = 0.25; p.headZ = 0.22 + Math.sin(t * 0.9) * 0.03;
+      p.squash = 1 + Math.sin(t * 1.2) * 0.03; p.bob = 0;
+      p.earZ = -0.2; p.tailAmp = 0.03; p.tailSpeed = 0.6;
+      break;
+  }
+
+  // late at night: droopy eyes, slower moves, a nightcap and the odd yawn
+  if (night) {
+    if (!p.hat) p.nightcap = 1;
+    if (st !== 'sleeping' && st !== 'asking' && st !== 'oops' && p.happy < 0.5) p.eyes = Math.min(p.eyes, st === 'idle' ? 0.42 : 0.62);
+    if (st === 'idle') { p.headZ += 0.12; p.headX += 0.1; p.earZ -= 0.15; p.tailSpeed *= 0.6; }
+    if (yawn > 0 && st !== 'sleeping' && st !== 'asking') {
+      const y = Math.sin(Math.min(1, yawn) * Math.PI);
+      p.mouth = Math.max(p.mouth, y * 1.4); p.eyes *= 1 - y * 0.9; p.headX -= y * 0.25;
+      if (st === 'idle') { p.armLz = lerp(p.armLz, -2.6, y); p.armRz = lerp(p.armRz, 2.6, y); }
+    }
+  }
+  return p;
+}
+
+let cur = pose(0, 'idle', 0, false, 0);
+const clock = new THREE.Clock();
+let acc = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.1);
+  acc += dt;
+  if (acc < 1 / 40) return;
+  const step = acc; acc = 0;
+  const now = performance.now();
+  const t = now / 1000;
+  const age = (now - stateSince) / 1000;
+  const night = isNight();
+
+  // naps: after 5 quiet minutes in the day, 1 minute at night
+  if (userMode === 'off' && state === 'idle' && now - lastActivity > (night ? 60 : 300) * 1000) setState('sleeping', { source: 'user' });
+  // Claude went quiet without saying it was done: go back to following you
+  if (source === 'claude' && CLAUDE_BUSY.includes(state) && now - lastClaude > 90000) revertToBase();
+  // random little idle fidgets
+  if (state === 'idle' && now > nextFidget) {
+    const opts = night ? ['stretch', 'look'] : ['wave', 'stretch', 'hop', 'look'];
+    fidget = opts[Math.floor(Math.random() * opts.length)];
+    fidgetUntil = now + 2200;
+    nextFidget = now + 14000 + Math.random() * 16000;
+  }
+  if (fidget && now > fidgetUntil) fidget = null;
+  // yawns at night
+  if (night && now > nextYawn && state !== 'sleeping') { yawnStart = now; nextYawn = now + 9000 + Math.random() * 12000; }
+  const yawn = night ? (now - yawnStart) / 2200 : 0;
+
+  const target = pose(t, state, age, night, yawn > 0 && yawn < 1 ? yawn : 0);
+  const k = 1 - Math.exp(-step * 9);
+  for (const key of Object.keys(target)) cur[key] = lerp(cur[key], target[key], key === 'hop' || key === 'bob' || key === 'armRx' || key === 'armLx' ? Math.min(1, k * 2.2) : k);
+
+  const boop = Math.max(0, (boopUntil - now) / 600);
+  const boopSq = Math.sin(boop * Math.PI) * 0.12;
+
+  R.bodyG.position.y = cur.bob + cur.hop;
+  R.bodyG.position.x = cur.shiver * Math.sin(t * 40) * 0.015;
+  R.bodyG.scale.set(1 + (1 - cur.squash) * 0.6 + boopSq * 0.5, cur.squash - boopSq, 1 + (1 - cur.squash) * 0.6 + boopSq * 0.5);
+  R.bodyG.rotation.x = cur.lean;
+  R.shadow.scale.setScalar(1 - cur.hop * 1.2);
+
+  R.headG.rotation.set(cur.headX + lookY * 0.12, cur.headY + lookX * 0.25, cur.headZ + lookX * -0.05);
+  R.armL.pivot.rotation.set(cur.armLx, 0, cur.armLz);
+  R.armR.pivot.rotation.set(cur.armRx, 0, cur.armRz);
+  for (const e of R.ears) e.pivot.rotation.z = e.base + (e.side ? -e.side * cur.earZ : 0) + Math.sin(t * 3 + e.base) * 0.02;
+
+  // eyes
+  if (blinkT < 0 && now > nextBlink) blinkT = 0;
+  let blink = 1;
+  if (blinkT >= 0) {
+    blinkT += step;
+    blink = Math.abs(Math.cos(Math.min(1, blinkT / 0.16) * Math.PI));
+    if (blinkT > 0.16) { blinkT = -1; nextBlink = now + 2000 + Math.random() * 4000; }
+  }
+  const asleep = cur.eyes < 0.25 && cur.happy < 0.5;
+  const eyeOpen = Math.max(0.06, cur.eyes * blink) * (1 - cur.happy);
+  if (now > nextLook) {
+    nextLook = now + 1800 + Math.random() * 3500;
+    lookTX = state === 'idle' ? (Math.random() - 0.5) * 1.2 : 0;
+    lookTY = state === 'idle' ? (Math.random() - 0.5) * 0.6 : 0;
+  }
+  lookX = lerp(lookX, lookTX, k * 0.5); lookY = lerp(lookY, lookTY, k * 0.5);
+  for (const e of R.eyes) {
+    e.open.scale.set(Math.min(1.1, 0.9 + cur.eyes * 0.1), Math.max(0.0001, Math.min(1.2, eyeOpen)), 1);
+    e.open.visible = cur.happy < 0.5 && !asleep;
+    e.happy.visible = cur.happy >= 0.5 || asleep;
+    e.happy.rotation.z = asleep ? Math.PI : 0;
+    e.happy.position.y = asleep ? 0.02 : -0.03;
+    e.open.position.set(lookX * 0.03, lookY * 0.02 + cur.gazeY * 0.035, e.open.position.z);
+  }
+  R.mouthSet(cur.mouth);
+  R.tailUpdate(t, cur.tailAmp, cur.tailSpeed);
+  R.extraUpdate(t, state);
+
+  const pop = (obj, on, base = 1) => {
+    obj.userData.s = lerp(obj.userData.s, on, Math.min(1, k * 1.2));
+    obj.scale.setScalar(obj.userData.s < 0.02 ? 0.0001 : obj.userData.s * base);
+    obj.visible = obj.userData.s > 0.02;
+  };
+  pop(R.hat, cur.hat > 0.5 ? 1 : 0, 0.82);
+  pop(R.hammer, cur.hammer > 0.5 ? 1 : 0, 1.2);
+  pop(R.cloud, cur.cloud > 0.5 ? 1 : 0);
+  pop(R.phone, cur.phone > 0.5 ? 1 : 0, 0.85);
+  pop(R.bang, cur.bang > 0.5 ? 1 : 0);
+  pop(R.laptop, cur.laptop > 0.5 ? 1 : 0, 1.1);
+  pop(R.magnifier, cur.magnifier > 0.5 ? 1 : 0, 1.15);
+  pop(R.nightcap, cur.nightcap > 0.5 ? 1 : 0, 1.2);
+  pop(R.sweat, cur.sweat > 0.5 ? 1 : 0);
+  if (R.cloud.visible) {
+    R.cloud.position.y = R.cloud.userData.y + Math.sin(t * 1.6) * 0.05;
+    R.cloudDots.forEach((d, i) => { const b = Math.max(0, Math.sin(t * 5 - i * 0.9)); d.position.y = 0.02 + b * 0.09; d.scale.set(0.075 * (1 + b * 0.3), 0.075 * (1 + b * 0.3), 0.06); });
+  }
+  if (R.bang.visible) R.bang.rotation.z = -0.3 + Math.sin(t * 10) * 0.12;
+  if (R.phone.visible) R.scr.material.color.setHSL(0.57, 0.8, 0.78 + Math.sin(t * 6) * 0.06);
+  if (R.laptop.visible) R.glow.material.color.setHSL(0.55, 0.7, 0.75 + Math.sin(t * 9) * 0.05);
+  if (R.sweat.visible) {
+    if (R.sweat.userData.y0 == null) R.sweat.userData.y0 = R.sweat.position.y;
+    R.sweat.position.y = R.sweat.userData.y0 - ((t * 0.6) % 1) * 0.15;
+  }
+
+  R.sparkles.forEach((s, i) => {
+    s.userData.s = lerp(s.userData.s, cur.sparkle > 0.5 ? 1 : 0, k);
+    s.visible = s.userData.s > 0.03;
+    if (!s.visible) return;
+    const a = s.userData.a + t * 0.9;
+    const r = 1.55 + Math.sin(t * 3 + i) * 0.1;
+    s.position.set(Math.cos(a) * r, R.sparkleY + Math.sin(a) * 1.0, 0.4 + Math.sin(a) * 0.3);
+    s.rotation.set(0, t * 2 + i, t * 1.5 + i);
+    s.scale.setScalar(s.userData.s * (0.8 + 0.3 * Math.sin(t * 6 + i)));
+  });
+
+  renderer.render(scene, camera);
+}
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+animate();
+
+// ------------------------------------------------------------------
+// Mouse: click-through except over the character or the bubble
+// ------------------------------------------------------------------
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+let over = false;
+function hitTest(x, y) {
+  const r = bubble.getBoundingClientRect();
+  if (!bubble.classList.contains('hidden') && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+  ndc.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  return ray.intersectObjects(R.pickables, false).some((h) => h.object.visible);
+}
+window.addEventListener('mousemove', (e) => {
+  const o = hitTest(e.clientX, e.clientY);
+  if (o !== over) { over = o; window.pet && window.pet.mouseOver(o); document.body.style.cursor = o ? 'pointer' : 'default'; }
+});
+window.addEventListener('mouseleave', () => { if (over) { over = false; window.pet && window.pet.mouseOver(false); } });
+window.addEventListener('mousedown', (e) => {
+  if (!over) return;
+  if (e.button === 2) { window.pet && window.pet.showMenu(); return; }
+  window.pet && window.pet.clicked && window.pet.clicked();
+  boopUntil = performance.now() + 600;
+  lastActivity = performance.now();
+  if (state === 'sleeping') setState('idle', { text: isNight() ? 'Five more minutes…' : 'Oh! I am awake', ttl: 2500, source: 'user' });
+  else if (['asking', 'notify', 'done', 'oops'].includes(state)) { hideBubble(); revertToBase(); }
+  else if (state === 'idle') { setState('idle', { source: 'user', text: ['Hehe', 'Boop!', 'Hi there', '♡'][Math.floor(Math.random() * 4)], ttl: 1800 }); }
+});
+window.addEventListener('contextmenu', (e) => e.preventDefault());
