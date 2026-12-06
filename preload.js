@@ -4,4 +4,6 @@ contextBridge.exposeInMainWorld('pet', {
   mouseOver: (over) => ipcRenderer.send('mouse-over-pet', over),
   showMenu: () => ipcRenderer.send('show-menu'),
   clicked: () => ipcRenderer.send('pet-clicked'),
+  dragStart: () => ipcRenderer.send('drag-start'),
+  dragEnd: () => ipcRenderer.send('drag-end'),
 });

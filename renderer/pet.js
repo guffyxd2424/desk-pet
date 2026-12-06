@@ -103,6 +103,7 @@ let lastActivity = performance.now();
 let revertTimer = null;
 let resumeState = null;
 let boopUntil = 0;
+let held = new URLSearchParams(location.search).has('held'), dragVx = 0, swing = 0;
 let fidget = null, fidgetUntil = 0, nextFidget = performance.now() + 12000;
 
 // what the user is doing (from the foreground app + keyboard/mouse), and who set the current state
@@ -178,6 +179,7 @@ if (window.pet) {
     else if (msg.type === 'character') useCharacter(msg.id);
     else if (msg.type === 'night') nightEnabled = msg.enabled;
     else if (msg.type === 'activity') onActivity(msg.mode);
+    else if (msg.type === 'drag') dragVx = msg.vx;
   });
   window.pet.ready && window.pet.ready();
 }
@@ -345,6 +347,11 @@ function animate() {
   const yawn = night ? (now - yawnStart) / 2200 : 0;
 
   const target = pose(t, state, age, night, yawn > 0 && yawn < 1 ? yawn : 0);
+  if (held) {
+    // picked up: arms up, wide eyes, little legs kicking, no hops
+    Object.assign(target, { armLz: -2.5 + Math.sin(t * 12) * 0.15, armRz: 2.5 - Math.sin(t * 12) * 0.15, armLx: 0, armRx: 0,
+      eyes: 1.2, happy: 0, mouth: 0.7, hop: 0.3, bob: Math.sin(t * 10) * 0.03, squash: 1.05, headX: -0.1, tailAmp: 0.35, tailSpeed: 7 });
+  }
   const k = 1 - Math.exp(-step * 9);
   for (const key of Object.keys(target)) cur[key] = lerp(cur[key], target[key], key === 'hop' || key === 'bob' || key === 'armRx' || key === 'armLx' ? Math.min(1, k * 2.2) : k);
 
@@ -355,6 +362,11 @@ function animate() {
   R.bodyG.position.x = cur.shiver * Math.sin(t * 40) * 0.015;
   R.bodyG.scale.set(1 + (1 - cur.squash) * 0.6 + boopSq * 0.5, cur.squash - boopSq, 1 + (1 - cur.squash) * 0.6 + boopSq * 0.5);
   R.bodyG.rotation.x = cur.lean;
+  // swing like a pendulum while being dragged
+  swing = lerp(swing, held ? Math.max(-0.5, Math.min(0.5, -dragVx * 0.03)) : 0, k * 0.8);
+  dragVx *= 0.85;
+  R.root.rotation.z = swing;
+  R.root.position.set(2.2 * Math.sin(swing), 2.2 * (1 - Math.cos(swing)), 0);
   R.shadow.scale.setScalar(1 - cur.hop * 1.2);
 
   R.headG.rotation.set(cur.headX + lookY * 0.12, cur.headY + lookX * 0.25, cur.headZ + lookX * -0.05);
@@ -454,18 +466,49 @@ function hitTest(x, y) {
   return ray.intersectObjects(R.pickables, false).some((h) => h.object.visible);
 }
 window.addEventListener('mousemove', (e) => {
+  if (press) return;
   const o = hitTest(e.clientX, e.clientY);
   if (o !== over) { over = o; window.pet && window.pet.mouseOver(o); document.body.style.cursor = o ? 'pointer' : 'default'; }
 });
 window.addEventListener('mouseleave', () => { if (over) { over = false; window.pet && window.pet.mouseOver(false); } });
-window.addEventListener('mousedown', (e) => {
-  if (!over) return;
-  if (e.button === 2) { window.pet && window.pet.showMenu(); return; }
+// left button: a quick click boops / dismisses; press and move to pick the pet up and drag it anywhere
+let press = null;     // { x, y, dragging }
+function petClick() {
   window.pet && window.pet.clicked && window.pet.clicked();
   boopUntil = performance.now() + 600;
   lastActivity = performance.now();
   if (state === 'sleeping') setState('idle', { text: isNight() ? 'Five more minutes…' : 'Oh! I am awake', ttl: 2500, source: 'user' });
   else if (['asking', 'notify', 'done', 'oops'].includes(state)) { hideBubble(); revertToBase(); }
   else if (state === 'idle') { setState('idle', { source: 'user', text: ['Hehe', 'Boop!', 'Hi there', '♡'][Math.floor(Math.random() * 4)], ttl: 1800 }); }
+}
+window.addEventListener('pointerdown', (e) => {
+  if (!over) return;
+  if (e.button === 2) { window.pet && window.pet.showMenu(); return; }
+  if (e.button !== 0) return;
+  press = { x: e.screenX, y: e.screenY, dragging: false };
+  try { document.body.setPointerCapture(e.pointerId); } catch {}
 });
+window.addEventListener('pointermove', (e) => {
+  if (!press || press.dragging) return;
+  if (Math.hypot(e.screenX - press.x, e.screenY - press.y) > 5) {
+    press.dragging = true;
+    held = true;
+    document.body.style.cursor = 'grabbing';
+    window.pet && window.pet.dragStart();
+  }
+});
+function endPress(e) {
+  if (!press) return;
+  const p = press; press = null;
+  try { document.body.releasePointerCapture(e.pointerId); } catch {}
+  if (p.dragging) {
+    held = false;
+    boopUntil = performance.now() + 600;   // little squash when it lands
+    document.body.style.cursor = 'pointer';
+    window.pet && window.pet.dragEnd();
+  } else if (e.type === 'pointerup') petClick();
+}
+window.addEventListener('pointerup', endPress);
+window.addEventListener('pointercancel', endPress);
+window.addEventListener('blur', () => { if (press && press.dragging) endPress({ type: 'blur' }); });
 window.addEventListener('contextmenu', (e) => e.preventDefault());

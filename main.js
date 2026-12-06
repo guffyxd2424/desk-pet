@@ -50,16 +50,61 @@ app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
+function winSize() {
+  // keep the window wide enough for readable bubbles; the pet itself scales with the height
+  return { w: Math.round(Math.max(210, WIN_W * settings.scale)), h: Math.round(WIN_H * settings.scale) };
+}
+
+function clampToScreen(x, y, w, h) {
+  const wa = screen.getDisplayNearestPoint({ x: Math.round(x + w / 2), y: Math.round(y + h / 2) }).workArea;
+  return {
+    x: Math.round(Math.min(Math.max(x, wa.x), wa.x + wa.width - w)),
+    y: Math.round(Math.min(Math.max(y, wa.y), wa.y + wa.height - h)),
+  };
+}
+
 function placeWindow() {
   if (!win) return;
+  const { w, h } = winSize();
+  if (settings.corner === 'custom' && settings.pos) {
+    // pos is where the pet's feet are (bottom-center of the window), so resizing keeps it in place
+    const p = clampToScreen(settings.pos.cx - w / 2, settings.pos.by - h, w, h);
+    win.setBounds({ x: p.x, y: p.y, width: w, height: h });
+    return;
+  }
   const wa = screen.getPrimaryDisplay().workArea;
-  // keep the window wide enough for readable bubbles; the panda itself scales with the height
-  const w = Math.round(Math.max(210, WIN_W * settings.scale)), h = Math.round(WIN_H * settings.scale);
   const m = 4;
   const x = settings.corner.endsWith('left') ? wa.x + m : wa.x + wa.width - w - m;
   const y = settings.corner.startsWith('top') ? wa.y + m : wa.y + wa.height - h;
   win.setBounds({ x, y, width: w, height: h });
 }
+
+// ---------- dragging the pet around ----------
+let drag = null;
+ipcMain.on('drag-start', () => {
+  if (!win || drag) return;
+  const c = screen.getCursorScreenPoint();
+  const [wx, wy] = win.getPosition();
+  drag = { ox: c.x - wx, oy: c.y - wy, lastX: c.x, timer: null };
+  drag.timer = setInterval(() => {
+    const p = screen.getCursorScreenPoint();
+    win.setPosition(Math.round(p.x - drag.ox), Math.round(p.y - drag.oy));
+    send({ type: 'drag', vx: p.x - drag.lastX });
+    drag.lastX = p.x;
+  }, 16);
+});
+ipcMain.on('drag-end', () => {
+  if (!drag) return;
+  clearInterval(drag.timer);
+  drag = null;
+  const [x, y] = win.getPosition();
+  const { w, h } = winSize();
+  const p = clampToScreen(x, y, w, h);
+  win.setPosition(p.x, p.y);
+  settings.corner = 'custom';
+  settings.pos = { cx: p.x + w / 2, by: p.y + h };
+  saveSettings();
+});
 
 function createWindow() {
   win = new BrowserWindow({
@@ -189,7 +234,7 @@ function trayIcon() {
 }
 
 function buildMenu() {
-  const corner = (c, label) => ({ label, type: 'radio', checked: settings.corner === c, click: () => { settings.corner = c; saveSettings(); placeWindow(); } });
+  const corner = (c, label) => ({ label, type: settings.corner === 'custom' ? 'normal' : 'radio', checked: settings.corner === c, click: () => { settings.corner = c; saveSettings(); placeWindow(); } });
   const size = (s, label) => ({ label, type: 'radio', checked: settings.scale === s, click: () => { settings.scale = s; saveSettings(); placeWindow(); send({ type: 'scale', scale: s }); } });
   const hookState = hooks.status();
   return Menu.buildFromTemplate([
@@ -212,7 +257,7 @@ function buildMenu() {
     { label: 'Sleepy at night (10 PM – 6 AM)', type: 'checkbox', checked: settings.sleepyAtNight, click: (mi) => { settings.sleepyAtNight = mi.checked; saveSettings(); send({ type: 'night', enabled: mi.checked }); } },
     { label: 'Sound', type: 'checkbox', checked: !settings.muted, click: (mi) => { settings.muted = !mi.checked; saveSettings(); send({ type: 'muted', muted: settings.muted }); } },
     { type: 'separator' },
-    { label: 'Corner', submenu: [corner('bottom-right', 'Bottom right'), corner('bottom-left', 'Bottom left'), corner('top-right', 'Top right'), corner('top-left', 'Top left')] },
+    { label: settings.corner === 'custom' ? 'Move to corner' : 'Corner', submenu: [corner('bottom-right', 'Bottom right'), corner('bottom-left', 'Bottom left'), corner('top-right', 'Top right'), corner('top-left', 'Top left')] },
     { label: 'Size', submenu: [size(0.4, 'Small'), size(0.5, 'Medium'), size(0.75, 'Large'), size(1, 'Extra large')] },
     { label: 'Preview animations', submenu: Object.entries(PREVIEWS).map(([s, [label, text]]) => ({ label, click: () => send({ type: 'state', state: s, text, ttl: 6000, alert: s === 'asking' }) }))
         .concat([{ label: 'notification', click: () => send({ type: 'notify', app: 'Phone', title: 'Mom', body: 'Dinner at 7?' }) }]) },

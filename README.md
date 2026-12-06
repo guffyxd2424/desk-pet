@@ -47,6 +47,7 @@ Uninstall from Settings → Apps → Desk Pet. (Do "Remove Claude Code hooks" fi
 - **Claude Code**: "Connect" adds small hooks to `%USERPROFILE%\.claude\settings.json` (a backup is saved as `settings.json.before-redpanda.bak`). Each hook sends the event to the pet on `127.0.0.1:47823`, your own computer only.
 - **Notifications**: the pet checks for new Windows notifications every couple of seconds by reading a copy of Windows' notification list (it never changes it). **Phone notifications** come through Windows' **Phone Link** app: pair your phone and turn on its notifications there.
 - **Work along with me**: the pet follows the app in front and whether you've typed or moved the mouse in the last 45 seconds. Claude's moments (needs your answer, done, oops) and notifications always take over first, and while Claude is busy its actions win. Nothing is recorded or sent anywhere. Turn it off in the right-click menu.
+- **Drag the pet anywhere**: press on it and move the mouse. It remembers where you put it. Right-click → Move to corner puts it back in a corner.
 - Click the pet to dismiss a bubble or boop it. Right-click for the menu: character, corner, size, sound, night mode, animation previews, quit.
 
 ## Send your own states
