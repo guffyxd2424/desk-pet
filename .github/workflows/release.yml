@@ -1,0 +1,42 @@
+# Builds the Windows installer and both Mac apps, then publishes them as a GitHub release.
+# Runs when a version tag like v2.2.0 is pushed. Installed pets pick the release up within ~6 hours.
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tools (NSIS, rcodesign)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q nsis zip
+          RC=$(curl -s https://api.github.com/repos/indygreg/apple-platform-rs/releases \
+            | jq -r '[.[] | select(.tag_name | startswith("apple-codesign/")) ][0].assets[] | select(.name | test("x86_64-unknown-linux-musl.tar.gz$")) | .browser_download_url')
+          curl -sL "$RC" | tar xz
+          sudo mv apple-codesign-*/rcodesign /usr/local/bin/
+          rcodesign --version
+      - run: npm ci
+      - name: Check the tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+      - name: Build
+        run: ./build-all.sh
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          NOTES=$(git log -1 --pretty=%B | head -n 20)
+          gh release create "v$V" release/DeskPet-Setup-$V.exe release/DeskPet-mac-arm64-$V.zip release/DeskPet-mac-x64-$V.zip \
+            --title "Desk Pet $V" --notes "$NOTES" || \
+          gh release upload "v$V" release/DeskPet-Setup-$V.exe release/DeskPet-mac-arm64-$V.zip release/DeskPet-mac-x64-$V.zip --clobber
