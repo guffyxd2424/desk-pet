@@ -298,7 +298,9 @@ function startWatcher() {
   if (watcher) return;
   const onNote = (n) => {
     // the Claude desktop app's "response finished" notifications count as Claude being done
-    if (n.app === 'Claude') return send({ type: 'state', state: 'done', text: n.title ? 'Claude: ' + n.title : 'Claude is done! ✓', sticky: true });
+    // same for claude.ai in a browser (Chrome, Edge…): its notifications mention claude.ai
+    const fromBrowser = /^(Chrome|Edge|Firefox|Brave|Opera|Arc|Vivaldi|Safari)$/i.test(n.app) && /claude\.ai|\bclaude\b/i.test((n.title || '') + ' ' + (n.body || ''));
+    if (n.app === 'Claude' || fromBrowser) return send({ type: 'state', state: 'done', text: 'Claude is done! ✓', sticky: true });
     send({ type: 'notify', ...n });
   };
   const onErr = (err) => {

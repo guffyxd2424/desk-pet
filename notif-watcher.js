@@ -35,6 +35,8 @@ function appName(primaryId) {
   if (/Slack/i.test(id)) return 'Slack';
   if (/Chrome/i.test(id)) return 'Chrome';
   if (/Edge/i.test(id)) return 'Edge';
+  if (/Firefox/i.test(id)) return 'Firefox';
+  if (/Brave/i.test(id)) return 'Brave';
   if (/Claude/i.test(id)) return 'Claude';
   let name = id.split('!')[0].split('\\').pop().split('_')[0];
   name = name.replace(/\.exe$/i, '').split('.').pop();
