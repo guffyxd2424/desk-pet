@@ -1,9 +1,11 @@
 # Builds the Windows installer and both Mac apps, then publishes them as a GitHub release.
-# Runs when a version tag like v2.2.0 is pushed. Installed pets pick the release up within ~6 hours.
+# Runs when package.json changes on main (or by hand). If that version has no release yet,
+# it builds and publishes one. Installed pets pick the release up within ~6 hours.
 name: Release
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['package.json']
   workflow_dispatch:
 
 permissions:
@@ -25,18 +27,24 @@ jobs:
           curl -sL "$RC" | tar xz
           sudo mv apple-codesign-*/rcodesign /usr/local/bin/
           rcodesign --version
+      - name: Is this version already released?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          if gh release view "v$V" >/dev/null 2>&1; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "v$V already released"; fi
       - run: npm ci
-      - name: Check the tag matches package.json
-        if: startsWith(github.ref, 'refs/tags/')
-        run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+        if: steps.check.outputs.skip != 'true'
       - name: Build
+        if: steps.check.outputs.skip != 'true'
         run: ./build-all.sh
       - name: Publish release
+        if: steps.check.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=$(node -p "require('./package.json').version")
           NOTES=$(git log -1 --pretty=%B | head -n 20)
           gh release create "v$V" release/DeskPet-Setup-$V.exe release/DeskPet-mac-arm64-$V.zip release/DeskPet-mac-x64-$V.zip \
-            --title "Desk Pet $V" --notes "$NOTES" || \
-          gh release upload "v$V" release/DeskPet-Setup-$V.exe release/DeskPet-mac-arm64-$V.zip release/DeskPet-mac-x64-$V.zip --clobber
+            --target "$GITHUB_SHA" --title "Desk Pet $V" --notes "$NOTES"
