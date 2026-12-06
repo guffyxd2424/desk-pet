@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")"
 V=$(node -p "require('./package.json').version")
 rm -rf release dist
-npx electron-builder --win dir --x64
+npx electron-builder --win dir --x64 --publish never
 cp installer/icon.ico release/win-unpacked/deskpet.ico
 cp README.md release/win-unpacked/
 (cd installer && makensis -V1 -DVERSION="$V" deskpet.nsi)
