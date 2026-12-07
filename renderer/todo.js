@@ -21,7 +21,7 @@ function itemRow(it, when, whenClass) {
 function section(title, items, whenOf, cls, emptyText) {
   const frag = document.createDocumentFragment();
   frag.append(el('h3', cls || '', title));
-  const list = el('div', 'list');
+  const list = el('div', 'list' + (cls ? ' ' + cls : ''));
   if (!items.length) list.append(el('div', 'empty', emptyText));
   for (const it of items) list.append(itemRow(it, ...whenOf(it)));
   frag.append(list);
@@ -37,8 +37,8 @@ function renderLists(s) {
     box.append(el('p', 'hint', 'Nothing linked yet. Add a Google Sheet, an Excel file or a Google Calendar below, and your day shows up here and above your pet.'));
   } else {
     if (s.overdue.length) box.append(section('Overdue', s.overdue, (it) => [shortDate(it.date).replace(/,.*$/, ''), 'overdue'], 'overdue'));
-    box.append(section('Today', s.today, (it) => [it.start ? clock(it.start) : 'All day'], '', 'Nothing on for today'));
-    box.append(section('Tomorrow', s.tomorrow, (it) => [it.start ? clock(it.start) : 'All day'], '', 'Nothing on for tomorrow'));
+    box.append(section('Today', s.today, (it) => [it.start ? clock(it.start) : 'All day'], 'today', 'Nothing on for today'));
+    box.append(section('Tomorrow', s.tomorrow, (it) => [it.start ? clock(it.start) : 'All day'], 'tomorrow', 'Nothing on for tomorrow'));
   }
   const h = $('hidden');
   h.textContent = '';
