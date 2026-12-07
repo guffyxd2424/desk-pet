@@ -3,7 +3,7 @@ contextBridge.exposeInMainWorld('pet', {
   on: (fn) => ipcRenderer.on('pet', (_e, msg) => fn(msg)),
   mouseOver: (over) => ipcRenderer.send('mouse-over-pet', over),
   showMenu: () => ipcRenderer.send('show-menu'),
-  clicked: () => ipcRenderer.send('pet-clicked'),
+  clicked: (state) => ipcRenderer.send('pet-clicked', state),
   dragStart: () => ipcRenderer.send('drag-start'),
   dragEnd: () => ipcRenderer.send('drag-end'),
 });

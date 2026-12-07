@@ -2,7 +2,7 @@
 // - transparent always-on-top window in the bottom-right corner
 // - local HTTP endpoint (127.0.0.1 only) that Claude Code hooks post to
 // - watcher for Windows notifications (includes phone notifications mirrored by Phone Link)
-const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain, shell, clipboard, net } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain, shell, clipboard, net, dialog, powerMonitor } = require('electron');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
@@ -12,7 +12,9 @@ const IS_MAC = process.platform === 'darwin';
 const hooks = require('./hooks');
 const { ActivityWatcher } = require('./activity');
 const { Updater } = require('./updater');
-const { CalendarWatcher, normalizeUrl } = require('./calendar');
+const { normalizeUrl } = require('./calendar');
+const { TodoHub } = require('./todo');
+const sheets = require('./sheets');
 
 const PORT = 47823;
 const CHARACTERS = [['redpanda', 'Red panda'], ['duck', 'Duck'], ['crab', 'Crab'], ['turtle', 'Turtle'], ['rabbit', 'Rabbit'], ['otter', 'Otter'], ['whale', 'Whale'], ['koala', 'Koala']];
@@ -32,11 +34,11 @@ let activity = null;
 let updater = null;
 let updateOfferedAt = 0;
 let userAway = false;
-let calendar = null;
-let calendarStatus = null;
+let todo = null;
+let todoError = '';
 
 const settingsPath = () => path.join(app.getPath('userData'), 'pet-settings.json');
-let settings = { corner: 'bottom-right', watchNotifications: true, scale: 0.5, muted: false, character: 'redpanda', sleepyAtNight: true, followMe: true, calendarUrls: [], calendarLeadMin: 30, v: 2 };
+let settings = { corner: 'bottom-right', watchNotifications: true, scale: 0.5, muted: false, character: 'redpanda', sleepyAtNight: true, followMe: true, calendarUrls: [], calendarLeadMin: 30, todoSources: [], todoMarks: {}, todoReminded: {}, v: 2 };
 function loadSettings() {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
@@ -147,9 +149,11 @@ ipcMain.on('mouse-over-pet', (_e, over) => {
   if (win) win.setIgnoreMouseEvents(!over, { forward: true });
 });
 ipcMain.on('show-menu', () => { if (tray) tray.popUpContextMenu(buildMenu()); });
-ipcMain.on('pet-clicked', () => {
+ipcMain.on('pet-clicked', (_e, petState) => {
   // clicking the pet while the "update ready" bubble is up installs it
-  if (updater && updater.ready && Date.now() - updateOfferedAt < 9000) updater.install();
+  if (updater && updater.ready && Date.now() - updateOfferedAt < 9000) return updater.install();
+  // a click on a calm pet shows (or hides) today's list, once something is linked
+  if (todo && todo.sources().length && (petState === 'idle' || petState === 'sleeping')) toggleAgenda();
 });
 
 function offerUpdate(u) {
@@ -243,9 +247,11 @@ function startServer() {
   server.listen(PORT, '127.0.0.1');
 }
 
-// ---------- calendar reminders ----------
+// ---------- to-do list: Google Calendar, Google Sheets and Excel ----------
 const GCAL_HELP = 'https://calendar.google.com/calendar/u/0/r/settings';
+const GSHEETS_HOME = 'https://docs.google.com/spreadsheets/';
 const clockTime = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const todayKey = () => sheets.dayKey(new Date());
 
 async function fetchCalendar(url) {
   const res = await net.fetch(url, { cache: 'no-store' });
@@ -254,62 +260,272 @@ async function fetchCalendar(url) {
   return res.text();
 }
 
-function startCalendar() {
-  stopCalendar();
-  if (!settings.calendarUrls.length) return;
-  calendar = new CalendarWatcher({
-    urls: settings.calendarUrls,
-    leadMin: settings.calendarLeadMin,
-    fetchText: fetchCalendar,
-    onStatus: (st) => {
-      if (st.error && (!calendarStatus || calendarStatus.error !== st.error)) send({ type: 'state', state: 'oops', text: 'Calendar: ' + short(st.error, 70), ttl: 6000 });
-      calendarStatus = st;
-    },
-    onSoon: (ev, mins) => {
-      const body = 'at ' + clockTime(ev.start) + (ev.location ? ' · ' + short(ev.location, 40) : '');
-      // stays up for a while (click the pet to dismiss) so you don't miss it
-      send({ type: 'notify', app: '📅 In ' + mins + ' min', title: short(ev.title, 60), body, ttl: 5 * 60 * 1000 });
-    },
-  });
-  calendar.start();
+function fileNameFrom(res) {
+  const cd = res.headers.get('content-disposition') || '';
+  let m = cd.match(/filename\*=UTF-8''([^;]+)/i);
+  let name = m ? decodeURIComponent(m[1]) : (m = cd.match(/filename="?([^";]+)"?/i)) ? m[1] : '';
+  return name.replace(/\.(xlsx|xls|csv)$/i, '').trim();
 }
-function stopCalendar() { if (calendar) { calendar.stop(); calendar = null; } calendarStatus = null; }
+
+// downloads a shared spreadsheet link, trying the right download addresses for Google and OneDrive
+async function fetchLink(url, kind = sheets.linkKind(url)) {
+  let problem = '';
+  for (const u of sheets.downloadUrls(url)) {
+    try {
+      const res = await net.fetch(u, { cache: 'no-store', redirect: 'follow' });
+      if (!res.ok) { problem = problem || 'status ' + res.status; continue; }
+      const buffer = Buffer.from(await res.arrayBuffer());
+      if (buffer.length > 30e6) throw new Error('That file is too big (over 30 MB)');
+      if (!sheets.isZip(buffer) && /^\s*<(!doctype|html)/i.test(buffer.slice(0, 300).toString('utf8'))) { problem = 'web page'; continue; }
+      return { buffer, filename: fileNameFrom(res) };
+    } catch (e) { if (/too big/.test(e.message)) throw e; problem = problem || e.message; }
+  }
+  if (kind === 'gsheet') throw new Error('Google won\'t share that sheet. In Google Sheets use File › Share › Publish to web, then copy that link');
+  if (kind === 'onedrive' || kind === 'sharepoint') throw new Error('OneDrive won\'t share that file. Set the link to "Anyone with the link can view", or use Choose Excel file and pick it from your OneDrive folder');
+  throw new Error('Could not download that link (' + problem + ')');
+}
+
+// reminders that arrive together are shown one after another
+const remindQueue = [];
+let remindBusyUntil = 0;
+function remind(n) { remindQueue.push(n); pumpReminders(); }
+function pumpReminders() {
+  if (!remindQueue.length) return;
+  const wait = remindBusyUntil - Date.now();
+  if (wait > 0) { setTimeout(pumpReminders, wait + 50); return; }
+  const n = remindQueue.shift();
+  send({ type: 'notify', ...n });
+  remindBusyUntil = Date.now() + 12000;
+  if (remindQueue.length) setTimeout(pumpReminders, 12050);
+}
+
+function broadcastTodo() {
+  if (!todo) return;
+  const snap = todo.snapshot();
+  for (const w of [agendaWin, todoWin]) if (w && !w.isDestroyed()) w.webContents.send('todo:update', snap);
+}
+
+async function startTodo() {
+  if (!todo) {
+    todo = new TodoHub({
+      settings, save: saveSettings, fetchLink, fetchText: fetchCalendar,
+      onChange: broadcastTodo,
+      onRemind: remind,
+      onError: (text) => {
+        if (text && text !== todoError) send({ type: 'state', state: 'oops', text: short(text, 80), ttl: 7000 });
+        todoError = text;
+      },
+      isAway: () => userAway,
+    });
+  }
+  todo.start();
+  await todo.firstLoad;
+  // the list for today when the pet starts
+  if (todo.sources().length) autoAgenda(true);
+}
+function stopTodo() { if (todo) todo.stop(); }
+
+// a pasted link: a Google Calendar, a published Google Sheet, or an Excel file on OneDrive
+async function addLink(text) {
+  const url = normalizeUrl(text);
+  if (!url) return { ok: false, message: 'That doesn\'t look like a link. Copy the whole address and paste it again.' };
+  if (settings.calendarUrls.includes(url) || settings.todoSources.some((s) => s.url === url)) return { ok: false, message: 'That link is already added.' };
+  let kind = sheets.linkKind(url);
+  try {
+    if (kind === 'calendar' || !kind) {
+      // unknown links: a calendar if it looks like one, otherwise a spreadsheet
+      const text = kind ? await fetchCalendar(url) : await fetchCalendar(url).catch(() => '');
+      if (/BEGIN:VCALENDAR/i.test(text)) {
+        settings.calendarUrls.push(url);
+        saveSettings();
+        await todo.refreshAll();
+        return { ok: true, message: 'Calendar added! I\'ll remind you ' + settings.calendarLeadMin + ' min before things start.' };
+      }
+      if (kind) throw new Error('That link is not a calendar');
+      kind = 'link';
+    }
+    const { buffer, filename } = await fetchLink(url, kind);
+    const tabs = await sheets.parseFile(buffer, url);
+    const name = filename || (kind === 'gsheet' ? 'Google Sheet' : 'Excel file');
+    const src = { id: 'link:' + Date.now().toString(36), kind, url, name };
+    settings.todoSources.push(src);
+    saveSettings();
+    await todo.refreshAll();
+    return { ok: true, message: describeAdded(src, tabs) };
+  } catch (e) {
+    return { ok: false, message: e.message || String(e) };
+  }
+}
+
+async function addFile(parent) {
+  const r = await dialog.showOpenDialog(parent, {
+    title: 'Choose an Excel file', properties: ['openFile'],
+    filters: [{ name: 'Spreadsheets', extensions: ['xlsx', 'xlsm', 'csv'] }],
+  });
+  if (r.canceled || !r.filePaths[0]) return { ok: false, message: '' };
+  const file = r.filePaths[0];
+  if (settings.todoSources.some((s) => s.path === file)) return { ok: false, message: 'That file is already added.' };
+  try {
+    const tabs = await sheets.parseFile(fs.readFileSync(file), file);
+    const src = { id: 'file:' + Date.now().toString(36), kind: 'file', path: file, name: path.basename(file).replace(/\.(xlsx|xlsm|csv)$/i, '') };
+    settings.todoSources.push(src);
+    saveSettings();
+    await todo.refreshAll();
+    return { ok: true, message: describeAdded(src, tabs) + ' I\'ll notice whenever you save it.' };
+  } catch (e) {
+    return { ok: false, message: 'Could not read that file: ' + (e.code === 'EBUSY' ? 'it is busy, try again in a moment' : e.message) };
+  }
+}
+
+function describeAdded(src, tabs) {
+  const snap = todo.snapshot();
+  const s = snap.sources.find((x) => x.id === src.id);
+  const noDates = s.tabs.filter((t) => t.cols.date < 0).map((t) => t.name);
+  let msg = 'Added "' + src.name + '" (' + tabs.length + (tabs.length === 1 ? ' tab' : ' tabs') + '). ' + s.count + (s.count === 1 ? ' item' : ' items') + ' for today and tomorrow.';
+  if (s.unsure) msg += ' I guessed which columns to use, please check them below.';
+  if (noDates.length === s.tabs.length) msg += ' I couldn\'t find a date column, pick it below.';
+  return msg;
+}
+
+function removeSource(id) {
+  if (id.startsWith('cal:')) settings.calendarUrls = settings.calendarUrls.filter((u) => 'cal:' + u !== id);
+  else settings.todoSources = settings.todoSources.filter((s) => s.id !== id);
+  saveSettings();
+  if (todo) { todo.cache.delete(id); broadcastTodo(); }
+}
+
+function setColumns(id, tab, cols) {
+  const src = settings.todoSources.find((s) => s.id === id);
+  if (!src) return;
+  src.cols = src.cols || {};
+  if (cols) src.cols[tab] = cols; else delete src.cols[tab];
+  saveSettings();
+  broadcastTodo();
+}
 
 async function connectCalendarFromClipboard() {
-  const url = normalizeUrl(clipboard.readText());
-  if (!url) {
+  const text = clipboard.readText();
+  if (!normalizeUrl(text)) {
     send({ type: 'state', state: 'asking', text: 'Copy your calendar\'s "Secret address in iCal format" first, then pick Paste again', ttl: 9000 });
     return;
   }
-  if (settings.calendarUrls.includes(url)) { send({ type: 'state', state: 'idle', text: 'That calendar is already connected', ttl: 4000 }); return; }
-  send({ type: 'state', state: 'reading', text: 'Checking your calendar…' });
-  try {
-    const text = await fetchCalendar(url);
-    if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error('That link is not a calendar');
-  } catch (e) {
-    send({ type: 'state', state: 'oops', text: 'Could not read that calendar: ' + short(e.message, 60), ttl: 7000 });
-    return;
-  }
-  settings.calendarUrls.push(url);
-  saveSettings();
-  startCalendar();
-  send({ type: 'state', state: 'done', text: 'Calendar connected! I\'ll tell you ' + settings.calendarLeadMin + ' min before things start', ttl: 6000 });
+  send({ type: 'state', state: 'reading', text: 'Checking that link…' });
+  const r = await addLink(text);
+  send({ type: 'state', state: r.ok ? 'done' : 'oops', text: short(r.message, 90), ttl: 7000 });
 }
 
 function calendarMenu() {
   const n = settings.calendarUrls.length;
-  const next = calendarStatus && calendarStatus.next;
-  const lead = (m) => ({ label: m + ' minutes before', type: 'radio', checked: settings.calendarLeadMin === m, click: () => { settings.calendarLeadMin = m; saveSettings(); startCalendar(); } });
+  const snap = todo && todo.snapshot();
+  const cal = snap ? snap.sources.filter((s) => s.kind === 'calendar') : [];
+  const next = snap && [...snap.today, ...snap.tomorrow].find((it) => it.source === 'Calendar' && it.start && it.start > Date.now());
+  const lead = (m) => ({ label: m + ' minutes before', type: 'radio', checked: settings.calendarLeadMin === m, click: () => { settings.calendarLeadMin = m; saveSettings(); broadcastTodo(); } });
   return [
-    { label: n ? n + (n === 1 ? ' calendar' : ' calendars') + ' connected' + (calendarStatus && calendarStatus.error ? ' (can\'t reach it right now)' : ' ✓') : 'Not connected', enabled: false },
-    ...(next ? [{ label: 'Next: ' + short(next.title, 40) + ' at ' + clockTime(next.start), enabled: false }] : []),
+    { label: n ? n + (n === 1 ? ' calendar' : ' calendars') + ' connected' + (cal.some((s) => s.error) ? ' (can\'t reach it right now)' : ' ✓') : 'Not connected', enabled: false },
+    ...(next ? [{ label: 'Next: ' + short(next.title, 40) + ' at ' + clockTime(new Date(next.start)), enabled: false }] : []),
     { type: 'separator' },
     { label: 'Find my calendar link (opens Google Calendar settings)', click: () => shell.openExternal(GCAL_HELP) },
     { label: n ? 'Add another calendar (paste link)' : 'Connect (paste calendar link)', click: connectCalendarFromClipboard },
     { label: 'Remind me', submenu: [lead(10), lead(15), lead(30), lead(60)] },
-    { label: 'Disconnect calendars', enabled: n > 0, click: () => { settings.calendarUrls = []; saveSettings(); stopCalendar(); send({ type: 'state', state: 'idle', text: 'Calendar disconnected', ttl: 3000 }); } },
+    { label: 'Disconnect calendars', enabled: n > 0, click: () => { settings.calendarUrls.forEach((u) => todo && todo.cache.delete('cal:' + u)); settings.calendarUrls = []; saveSettings(); broadcastTodo(); send({ type: 'state', state: 'idle', text: 'Calendar disconnected', ttl: 3000 }); } },
   ];
 }
+
+// ---------- today's list: a little card above the pet ----------
+const AGENDA_W = 270;
+let agendaWin = null;
+let agendaH = 120;
+let agendaHideTimer = null;
+let agendaHover = false;
+
+function placeAgenda() {
+  if (!agendaWin || agendaWin.isDestroyed() || !win) return;
+  const b = win.getBounds();
+  const wa = screen.getDisplayNearestPoint({ x: b.x + b.width / 2, y: b.y + b.height / 2 }).workArea;
+  const x = Math.round(Math.min(Math.max(b.x + b.width / 2 - AGENDA_W / 2, wa.x + 4), wa.x + wa.width - AGENDA_W - 4));
+  const above = b.y + 6 - agendaH;
+  const y = Math.round(above >= wa.y ? above : Math.min(b.y + b.height - 6, wa.y + wa.height - agendaH));
+  agendaWin.setBounds({ x, y, width: AGENDA_W, height: agendaH });
+}
+
+function showAgenda(ms = 20000) {
+  if (!todo) return;
+  if (!agendaWin || agendaWin.isDestroyed()) {
+    agendaWin = new BrowserWindow({
+      width: AGENDA_W, height: agendaH, show: false,
+      transparent: true, frame: false, resizable: false, movable: false, skipTaskbar: true,
+      alwaysOnTop: true, hasShadow: false, focusable: false, backgroundColor: '#00000000',
+      webPreferences: { preload: path.join(__dirname, 'todo-preload.js'), contextIsolation: true, sandbox: true },
+    });
+    agendaWin.setAlwaysOnTop(true, 'screen-saver');
+    agendaWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    agendaWin.loadFile(path.join(__dirname, 'renderer', 'agenda.html'));
+    agendaWin.on('closed', () => { agendaWin = null; });
+    agendaWin.webContents.once('did-finish-load', () => { broadcastTodo(); placeAgenda(); agendaWin.showInactive(); });
+  } else {
+    broadcastTodo();
+    placeAgenda();
+    agendaWin.showInactive();
+  }
+  clearTimeout(agendaHideTimer);
+  const snap = todo.snapshot();
+  const empty = !snap.today.length && !snap.overdue.length;
+  agendaHideTimer = setTimeout(hideAgendaUnlessHovered, empty ? 8000 : ms);
+}
+function hideAgendaUnlessHovered() {
+  if (agendaHover) { agendaHideTimer = setTimeout(hideAgendaUnlessHovered, 3000); return; }
+  hideAgenda();
+}
+function hideAgenda() { clearTimeout(agendaHideTimer); if (agendaWin && !agendaWin.isDestroyed()) agendaWin.hide(); }
+function toggleAgenda() { if (agendaWin && !agendaWin.isDestroyed() && agendaWin.isVisible()) hideAgenda(); else showAgenda(); }
+
+// on start, and the first time each day the computer wakes or you come back to it
+function autoAgenda(force = false) {
+  if (!todo || !todo.sources().length || userAway) return;
+  if (new Date().getHours() < 5 && !force) return;
+  if (!force && settings.lastAgendaDay === todayKey()) return;
+  settings.lastAgendaDay = todayKey();
+  saveSettings();
+  showAgenda();
+}
+
+// ---------- the to-do window ----------
+let todoWin = null;
+function openTodoWindow() {
+  hideAgenda();
+  if (todoWin && !todoWin.isDestroyed()) { todoWin.show(); todoWin.focus(); return; }
+  todoWin = new BrowserWindow({
+    width: 460, height: 680, minWidth: 380, minHeight: 420,
+    title: 'To-do list', backgroundColor: '#fbf3e8', autoHideMenuBar: true, show: false,
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'todo-preload.js'), contextIsolation: true, sandbox: true },
+  });
+  todoWin.setMenu(null);
+  todoWin.loadFile(path.join(__dirname, 'renderer', 'todo.html'));
+  todoWin.once('ready-to-show', () => todoWin.show());
+  todoWin.on('closed', () => { todoWin = null; });
+  todoWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  todoWin.webContents.on('will-navigate', (e) => e.preventDefault());
+}
+
+const fromOurWindows = (e) => [agendaWin, todoWin].some((w) => w && !w.isDestroyed() && e.sender === w.webContents);
+ipcMain.handle('todo:get', (e) => (fromOurWindows(e) && todo ? todo.snapshot() : null));
+ipcMain.handle('todo:add-link', (e, text) => (fromOurWindows(e) && todo ? addLink(String(text || '')) : null));
+ipcMain.handle('todo:add-file', (e) => (fromOurWindows(e) && todo ? addFile(todoWin) : null));
+ipcMain.on('todo:remove', (e, id) => { if (fromOurWindows(e)) removeSource(String(id)); });
+ipcMain.on('todo:set-cols', (e, id, tab, cols) => { if (fromOurWindows(e)) setColumns(String(id), String(tab), cols); });
+ipcMain.on('todo:mark', (e, key) => { if (fromOurWindows(e) && todo) todo.mark(String(key)); });
+ipcMain.on('todo:unhide-all', (e) => { if (fromOurWindows(e) && todo) todo.unhideAll(); });
+ipcMain.on('todo:set-lead', (e, m) => { if (fromOurWindows(e) && [10, 15, 30, 60].includes(m)) { settings.calendarLeadMin = m; saveSettings(); broadcastTodo(); } });
+ipcMain.on('todo:open', (e) => { if (fromOurWindows(e)) openTodoWindow(); });
+ipcMain.on('todo:help', (e, which) => { if (fromOurWindows(e)) shell.openExternal(which === 'calendar' ? GCAL_HELP : GSHEETS_HOME); });
+ipcMain.on('agenda:close', (e) => { if (fromOurWindows(e)) hideAgenda(); });
+ipcMain.on('agenda:hover', (e, on) => { if (fromOurWindows(e)) agendaHover = !!on; });
+ipcMain.on('agenda:size', (e, h) => {
+  if (!fromOurWindows(e)) return;
+  agendaH = Math.max(60, Math.min(420, Math.round(+h || 120)));
+  placeAgenda();
+});
 
 // ---------- "How your pet reacts" guide ----------
 let guideWin = null;
@@ -354,6 +570,8 @@ function buildMenu() {
         settings.watchNotifications = mi.checked; saveSettings();
         mi.checked ? startWatcher() : stopWatcher();
       } },
+    { label: 'Show today\'s to-do list', enabled: !!(todo && todo.sources().length), click: () => showAgenda() },
+    { label: 'To-do list, Google Sheets and Excel…', click: openTodoWindow },
     { label: 'Google Calendar reminders', submenu: calendarMenu() },
     { label: 'Character', submenu: CHARACTERS.map(([id, label]) => ({ label, type: 'radio', checked: settings.character === id, click: () => { settings.character = id; saveSettings(); send({ type: 'character', id }); send({ type: 'state', state: 'done', text: 'Hi, I\'m your ' + label.toLowerCase() + '!', ttl: 3000 }); } })) },
     { label: 'Work along with me (follow my apps)', type: 'checkbox', checked: settings.followMe, click: (mi) => {
@@ -409,7 +627,9 @@ function startWatcher() {
 function startActivity() {
   if (activity) return;
   activity = new ActivityWatcher((a) => {
+    const wasAway = userAway;
     userAway = a.mode === 'away';
+    if (wasAway && !userAway) autoAgenda();
     send({ type: 'activity', ...a });
     // install a waiting update quietly while you're away from the computer
     if (userAway && updater && updater.ready) updater.install();
@@ -424,6 +644,11 @@ function stopWatcher() { if (watcher) { watcher.stop(); watcher = null; } }
 
 app.whenReady().then(() => {
   loadSettings();
+  // 7/12 means 7 December where the computer's region writes the day first
+  try {
+    const parts = new Intl.DateTimeFormat(app.getSystemLocale() || undefined).formatToParts(new Date(2026, 11, 7));
+    sheets.setDayFirst(parts.findIndex((p) => p.type === 'day') < parts.findIndex((p) => p.type === 'month'));
+  } catch {}
   if (process.platform === 'win32') app.setAppUserModelId('DeskPet');
   if (IS_MAC && app.dock) app.dock.hide();
   createWindow();
@@ -431,7 +656,12 @@ app.whenReady().then(() => {
   startServer();
   if (settings.watchNotifications) startWatcher();
   // after the hello bubble, so a reminder that's already due isn't hidden by it
-  win.webContents.once('did-finish-load', () => setTimeout(startCalendar, 4000));
+  win.webContents.once('did-finish-load', () => setTimeout(startTodo, 4000));
+  // today's list the first time each day the computer wakes or is unlocked
+  const wake = () => setTimeout(() => autoAgenda(), 3000);
+  powerMonitor.on('resume', wake);
+  powerMonitor.on('unlock-screen', wake);
+  win.on('move', placeAgenda);
   updater = new Updater({ onReady: offerUpdate, onStatus: (text) => send({ type: 'state', state: 'idle', text, ttl: 4000 }) });
   updater.start();
   if (settings.followMe) win.webContents.once('did-finish-load', () => setTimeout(startActivity, 1500));
@@ -445,4 +675,4 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', (e) => e.preventDefault());
-app.on('before-quit', () => { stopWatcher(); stopCalendar(); if (activity) activity.stop(); });
+app.on('before-quit', () => { stopWatcher(); stopTodo(); if (activity) activity.stop(); });
