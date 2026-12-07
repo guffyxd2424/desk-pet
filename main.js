@@ -477,7 +477,7 @@ function hideAgendaUnlessHovered() {
   hideAgenda();
 }
 function hideAgenda() { clearTimeout(agendaHideTimer); if (agendaWin && !agendaWin.isDestroyed()) agendaWin.hide(); }
-function toggleAgenda() { if (agendaWin && !agendaWin.isDestroyed() && agendaWin.isVisible()) hideAgenda(); else showAgenda(); }
+function toggleAgenda() { if (agendaWin && !agendaWin.isDestroyed() && agendaWin.isVisible()) hideAgenda(); else { todo.freshen(); showAgenda(); } }
 
 // on start, and the first time each day the computer wakes or you come back to it
 function autoAgenda(force = false) {
@@ -493,6 +493,7 @@ function autoAgenda(force = false) {
 let todoWin = null;
 function openTodoWindow() {
   hideAgenda();
+  if (todo) todo.freshen();
   if (todoWin && !todoWin.isDestroyed()) { todoWin.show(); todoWin.focus(); return; }
   todoWin = new BrowserWindow({
     width: 460, height: 680, minWidth: 380, minHeight: 420,
@@ -518,6 +519,7 @@ ipcMain.on('todo:mark', (e, key) => { if (fromOurWindows(e) && todo) todo.mark(S
 ipcMain.on('todo:unhide-all', (e) => { if (fromOurWindows(e) && todo) todo.unhideAll(); });
 ipcMain.on('todo:set-lead', (e, m) => { if (fromOurWindows(e) && [10, 15, 30, 60].includes(m)) { settings.calendarLeadMin = m; saveSettings(); broadcastTodo(); } });
 ipcMain.on('todo:open', (e) => { if (fromOurWindows(e)) openTodoWindow(); });
+ipcMain.handle('todo:refresh', async (e) => { if (!fromOurWindows(e) || !todo) return; const p = todo.refreshNow(); broadcastTodo(); await p; });
 ipcMain.on('todo:help', (e, which) => { if (fromOurWindows(e)) shell.openExternal(which === 'calendar' ? GCAL_HELP : GSHEETS_HOME); });
 ipcMain.on('agenda:close', (e) => { if (fromOurWindows(e)) hideAgenda(); });
 ipcMain.on('agenda:hover', (e, on) => { if (fromOurWindows(e)) agendaHover = !!on; });
@@ -572,6 +574,13 @@ function buildMenu() {
       } },
     { label: 'Show today\'s to-do list', enabled: !!(todo && todo.sources().length), click: () => showAgenda() },
     { label: 'To-do list, Google Sheets and Excel…', click: openTodoWindow },
+    { label: 'Refresh to-do list now', enabled: !!(todo && todo.sources().length), click: async () => {
+        send({ type: 'state', state: 'reading', text: 'Reading your sheets…' });
+        await todo.refreshNow();
+        const s = todo.snapshot();
+        send({ type: 'state', state: 'done', text: 'Up to date! ' + (s.today.length + s.overdue.length) + ' for today', ttl: 3500 });
+        showAgenda();
+      } },
     { label: 'Google Calendar reminders', submenu: calendarMenu() },
     { label: 'Character', submenu: CHARACTERS.map(([id, label]) => ({ label, type: 'radio', checked: settings.character === id, click: () => { settings.character = id; saveSettings(); send({ type: 'character', id }); send({ type: 'state', state: 'done', text: 'Hi, I\'m your ' + label.toLowerCase() + '!', ttl: 3000 }); } })) },
     { label: 'Work along with me (follow my apps)', type: 'checkbox', checked: settings.followMe, click: (mi) => {

@@ -1,5 +1,8 @@
 html, body { background: var(--bg); }
 main { padding: 20px 22px 30px; font-size: 14px; }
+.top { display: flex; align-items: center; gap: 10px; }
+.top h1 { flex: 1; }
+.updated { font-size: 12px; color: var(--soft); margin: 0 0 6px; }
 h1 { font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 24px; margin: 0 0 2px; }
 h2 { font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 17px; margin: 28px 0 8px; }
 h3 { font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 15px; margin: 16px 0 6px; }

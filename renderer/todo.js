@@ -84,7 +84,7 @@ function renderSources(s) {
     card.append(top);
     const st = src.error ? el('div', 'status err', '⚠ ' + src.error)
       : src.loading ? el('div', 'status', 'Reading…')
-      : el('div', 'status ok', '✓ ' + src.count + (src.count === 1 ? ' thing' : ' things') + ' for today and tomorrow' + (src.kind === 'file' ? ' · ' + src.where : ''));
+      : el('div', 'status ok', '✓ ' + src.count + (src.count === 1 ? ' thing' : ' things') + ' for today and tomorrow · updated ' + ago(src.updatedAt) + (src.kind === 'file' ? ' · ' + src.where : ''));
     card.append(st);
     if (src.kind !== 'calendar') {
       for (const tab of src.tabs) {
@@ -113,7 +113,21 @@ function renderSources(s) {
   }
 }
 
-function render(s) { if (!s) return; renderLists(s); renderSources(s); }
+const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m === 1 ? '1 min ago' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
+let refreshing = false;
+function renderUpdated(s) {
+  const times = s.sources.map((x) => x.updatedAt).filter(Boolean);
+  $('updated').textContent = refreshing || s.refreshing ? 'Reading your sheets…' : times.length ? 'Updated ' + ago(Math.min(...times)) + '. Excel files on this computer update as soon as you save; links every 2 minutes.' : '';
+  $('refresh').disabled = refreshing || s.refreshing;
+  $('refresh').style.display = s.sources.length ? '' : 'none';
+}
+let last = null;
+function render(s) { if (!s) return; last = s; renderLists(s); renderSources(s); renderUpdated(s); }
+$('refresh').addEventListener('click', async () => {
+  refreshing = true;
+  if (last) renderUpdated(last);
+  try { await window.todo.refresh(); } finally { refreshing = false; window.todo.get().then(render); }
+});
 
 function say(text, ok) { const m = $('msg'); m.textContent = text || ''; m.className = 'msg ' + (ok ? 'ok' : 'err'); }
 
