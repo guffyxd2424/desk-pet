@@ -138,4 +138,20 @@ class CalendarWatcher {
   }
 }
 
-module.exports = { CalendarWatcher, upcomingEvents, normalizeUrl };
+// Google Calendar links people often copy instead of the iCal address: the "Public URL" (embed?src=…)
+// or the "Shareable link" (?cid=…). Both name the calendar, which gives its public iCal address.
+// (That one only works if the calendar is public; the secret iCal address always works.)
+function googleIcalUrl(url) {
+  let u;
+  try { u = new URL(url); } catch { return url; }
+  if (u.hostname !== 'calendar.google.com' || /\/ical\//.test(u.pathname)) return url;
+  let id = u.searchParams.get('src');
+  const cid = u.searchParams.get('cid');
+  if (!id && cid) {
+    try { const d = Buffer.from(cid.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'); if (/@|\./.test(d)) id = d; } catch {}
+    if (!id && /@/.test(cid)) id = cid;
+  }
+  return id ? 'https://calendar.google.com/calendar/ical/' + encodeURIComponent(id) + '/public/basic.ics' : url;
+}
+
+module.exports = { CalendarWatcher, upcomingEvents, normalizeUrl, googleIcalUrl };
