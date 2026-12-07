@@ -4,6 +4,7 @@ const PACKS = [
   { id: 'squeaks', name: 'Cute squeaks', blurb: 'Little rising squeaks' },
   { id: 'retro', name: 'Retro 8-bit', blurb: 'Bleeps from an old game console' },
   { id: 'bells', name: 'Soft bells', blurb: 'Low, ringing and calm' },
+  { id: 'alien', name: 'Alien chatter', blurb: 'A little alien talking to you' },
 ];
 const MOMENTS = [['asking', 'Needs you'], ['oops', 'Oops'], ['notify', 'Notification']];
 

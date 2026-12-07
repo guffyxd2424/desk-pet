@@ -550,7 +550,7 @@ function openGuide() {
 }
 
 // ---------- Sound window: on/off, volume, sound pack ----------
-const SOUND_PACKS = [['chimes', 'Chimes'], ['squeaks', 'Cute squeaks'], ['retro', 'Retro 8-bit'], ['bells', 'Soft bells']];
+const SOUND_PACKS = [['chimes', 'Chimes'], ['squeaks', 'Cute squeaks'], ['retro', 'Retro 8-bit'], ['bells', 'Soft bells'], ['alien', 'Alien chatter']];
 let soundWin = null;
 function sendSound() { send({ type: 'sound', pack: settings.soundPack, volume: settings.volume }); }
 function setSoundSettings(patch) {
@@ -563,7 +563,7 @@ function setSoundSettings(patch) {
 function openSoundWindow() {
   if (soundWin && !soundWin.isDestroyed()) { soundWin.show(); soundWin.focus(); return; }
   soundWin = new BrowserWindow({
-    width: 440, height: 720, minWidth: 380, minHeight: 480,
+    width: 440, height: 800, minWidth: 380, minHeight: 480,
     title: 'Sound', backgroundColor: '#fdf6ec', autoHideMenuBar: true, show: false,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'sounds-preload.js'), contextIsolation: true, sandbox: true },

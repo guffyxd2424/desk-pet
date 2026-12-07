@@ -97,14 +97,21 @@ const PACKS = {
     notify: [[[1047, 0, 0.07], [1568, 0.07, 0.16]], 'square', 0.025],
     oops: [[[392, 0, 0.11], [330, 0.11, 0.11], [262, 0.22, 0.26]], 'square', 0.028],
   },
+  // lp's alien voice: short clips cut from a Pixabay sound (Pixabay Content License)
+  alien: { files: { asking: 'sounds/alien-asking.mp3', notify: 'sounds/alien-notify.mp3', oops: 'sounds/alien-oops.mp3' } },
   bells: {
     asking: [[[523, 0, 1.0], [784, 0.2, 1.3]], 'sine', 0.085],
     notify: [[[659, 0, 0.9], [988, 0.14, 1.1]], 'sine', 0.07],
     oops: [[[440, 0, 0.8], [349, 0.22, 1.0]], 'sine', 0.065],
   },
 };
+function playClip(src, force) {
+  if ((muted && !force) || volume <= 0) return;
+  try { const a = new Audio(src); a.volume = Math.min(1, volume); a.play().catch(() => {}); } catch {}
+}
 function playSound(moment, pack = soundPack, force = false) {
   const p = PACKS[pack] || PACKS.chimes;
+  if (p.files) return p.files[moment] && playClip(p.files[moment], force);
   const s = p[moment];
   if (s) chime(s[0], s[1], s[2], force);
 }

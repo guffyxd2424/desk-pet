@@ -5,7 +5,7 @@ Pick from 8 characters: red panda, duck, crab, turtle, rabbit, otter, whale and 
 
 Right-click the pet → **How your pet reacts…** to see every reaction below on a live pet, with a **Try it** button for each.
 
-Right-click → **Pet settings → Sound** to pick a sound (Chimes, Cute squeaks, Retro 8-bit or Soft bells) or open **Volume and preview…** for a volume slider and ▶ buttons to hear each one. The pet makes a sound when Claude needs you, when something fails, and for notifications and reminders.
+Right-click → **Pet settings → Sound** to pick a sound (Chimes, Cute squeaks, Retro 8-bit, Soft bells or Alien chatter) or open **Volume and preview…** for a volume slider and ▶ buttons to hear each one. The pet makes a sound when Claude needs you, when something fails, and for notifications and reminders.
 
 | When…                         | your pet…                                                     |
 |-------------------------------|---------------------------------------------------------------|
