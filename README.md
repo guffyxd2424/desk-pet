@@ -3,6 +3,8 @@
 A little 3D clay-style buddy for the corner of your screen. It shows what Claude is doing and pops up your notifications.
 Pick from 8 characters: red panda, duck, crab, turtle, rabbit, otter, whale and koala.
 
+Right-click the pet → **How your pet reacts…** to see every reaction below on a live pet, with a **Try it** button for each.
+
 | When…                         | your pet…                                                     |
 |-------------------------------|---------------------------------------------------------------|
 | you're coding, writing docs or email | types on its little laptop (it follows the app in front)   |

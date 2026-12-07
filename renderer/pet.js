@@ -85,7 +85,7 @@ const SOUNDS = {
 // Night mode: sleepy from 10 PM to 6 AM local time
 // ------------------------------------------------------------------
 let nightEnabled = true;
-const forceNight = qs.get('night') === '1';
+let forceNight = qs.get('night') === '1';
 function isNight() {
   if (forceNight) return true;
   if (!nightEnabled) return false;
@@ -196,6 +196,24 @@ if (qs.get('state')) {
   const demo = { asking: 'Need your answer!', working: 'Running npm test', writing: 'Writing main.js', reading: 'Reading notes.md', oops: 'Oops, that failed' };
   if (s === 'notify') notify({ app: 'Phone', title: 'Mom', body: 'Dinner at 7?' });
   else setState(s, { text: qs.get('text') || demo[s] || '', alert: s === 'asking' });
+}
+// the "How your pet reacts" guide shows this page in a frame and drives it with postMessage
+const inGuide = qs.has('guide') && window.parent !== window;
+if (inGuide) {
+  window.addEventListener('message', (e) => {
+    if (e.source !== window.parent) return;
+    const msg = e.data || {};
+    if (msg.type === 'state') setState(msg.state, msg);
+    else if (msg.type === 'notify') notify(msg);
+    else if (msg.type === 'muted') muted = msg.muted;
+    else if (msg.type === 'character') useCharacter(msg.id);
+    else if (msg.type === 'forceNight') { forceNight = !!msg.on; nextYawn = performance.now() + 800; }
+    else if (msg.type === 'activity') onActivity(msg.mode, msg.label);
+    else if (msg.type === 'held') held = !!msg.on;
+    else if (msg.type === 'drag') dragVx = msg.vx;
+    else if (msg.type === 'boop') petClick();
+    else if (msg.type === 'fidget') { setState('idle', { source: 'user' }); fidget = msg.name; fidgetUntil = performance.now() + 2600; }
+  });
 }
 window.__setState = setState;
 window.__notify = notify;
@@ -498,6 +516,7 @@ window.addEventListener('pointerdown', (e) => {
   try { document.body.setPointerCapture(e.pointerId); } catch {}
 });
 window.addEventListener('pointermove', (e) => {
+  if (press && press.dragging && inGuide) { dragVx = dragVx * 0.5 + e.movementX * 2; return; }
   if (!press || press.dragging) return;
   if (Math.hypot(e.screenX - press.x, e.screenY - press.y) > 5) {
     press.dragging = true;

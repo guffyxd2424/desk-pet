@@ -311,6 +311,26 @@ function calendarMenu() {
   ];
 }
 
+// ---------- "How your pet reacts" guide ----------
+let guideWin = null;
+function openGuide() {
+  if (guideWin && !guideWin.isDestroyed()) { guideWin.show(); guideWin.focus(); return; }
+  guideWin = new BrowserWindow({
+    width: 1000, height: 720, minWidth: 720, minHeight: 520,
+    title: 'How your pet reacts', backgroundColor: '#fbf3e8', autoHideMenuBar: true, show: false,
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: { contextIsolation: true, sandbox: true },
+  });
+  guideWin.setMenu(null);
+  guideWin.loadFile(path.join(__dirname, 'renderer', 'guide.html'), {
+    query: { char: settings.character, muted: settings.muted ? '1' : '0', platform: process.platform },
+  });
+  guideWin.once('ready-to-show', () => guideWin.show());
+  guideWin.on('closed', () => { guideWin = null; });
+  // links (none today) open in the browser, never inside the guide
+  guideWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+}
+
 // ---------- tray ----------
 function trayIcon() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png'));
@@ -323,6 +343,7 @@ function buildMenu() {
   const hookState = hooks.status();
   return Menu.buildFromTemplate([
     { label: 'Desk Pet', enabled: false },
+    { label: 'How your pet reacts…', click: openGuide },
     { type: 'separator' },
     { label: hookState.installed ? 'Claude Code hooks: installed ✓' : 'Connect to Claude Code (install hooks)', click: () => {
         const r = hooks.install(PORT);

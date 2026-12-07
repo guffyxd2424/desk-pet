@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self'">
+<title>How your pet reacts</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <aside class="stage">
+    <div class="desk">
+      <iframe id="pet" title="Your pet" tabindex="-1"></iframe>
+    </div>
+    <p class="hint">Click the pet to boop it. Press and move to pick it up.</p>
+    <div class="controls">
+      <label>Character
+        <select id="char"></select>
+      </label>
+      <label class="check"><input type="checkbox" id="sound"> Sound</label>
+      <label class="check"><input type="checkbox" id="night"> Night time</label>
+      <button id="reset" class="ghost">Calm down</button>
+    </div>
+  </aside>
+  <main>
+    <header>
+      <h1>How your pet reacts</h1>
+      <p class="lead">Your pet watches what Claude is doing, what you're doing and what time it is, then shows it with a little animation and a speech bubble. Press <b>Try it</b> on any card to see it on the pet beside this list.</p>
+    </header>
+    <div id="sections"></div>
+    <section class="extra">
+      <h2>For tinkerers</h2>
+      <p>Scripts on your computer can make the pet react too. It listens only on your own computer:</p>
+      <pre>curl -X POST http://127.0.0.1:47823/state/writing -d "{\"text\":\"Drafting\"}"
+curl -X POST http://127.0.0.1:47823/notify -d "{\"app\":\"Build\",\"title\":\"CI\",\"body\":\"Passed\"}"</pre>
+      <p class="small">States: idle, thinking, working, writing, reading, asking, done, oops, sleeping. On Windows, type <code>curl.exe</code>.</p>
+    </section>
+  </main>
+  <script type="module" src="guide.js"></script>
+</body>
+</html>
