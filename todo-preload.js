@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('todo', {
   unhideAll: () => ipcRenderer.send('todo:unhide-all'),
   setLead: (m) => ipcRenderer.send('todo:set-lead', m),
   open: () => ipcRenderer.send('todo:open'),
+  refresh: () => ipcRenderer.invoke('todo:refresh'),
   help: (which) => ipcRenderer.send('todo:help', which),
   close: () => ipcRenderer.send('agenda:close'),
   hover: (on) => ipcRenderer.send('agenda:hover', on),

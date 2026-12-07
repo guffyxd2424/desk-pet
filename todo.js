@@ -10,8 +10,8 @@ const path = require('path');
 const { upcomingEvents } = require('./calendar');
 const S = require('./sheets');
 
-const LINK_REFRESH_MS = 5 * 60 * 1000;
-const FILE_POLL_MS = 10 * 1000;
+const LINK_REFRESH_MS = 2 * 60 * 1000;
+const FILE_POLL_MS = 5 * 1000;
 const CHECK_MS = 30 * 1000;
 const OVERDUE_DAYS = 14;
 const EVENING_HOUR = 16;
@@ -64,15 +64,20 @@ class TodoHub {
         if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error('That link is not a calendar');
         c.text = text;
       } else if (src.kind === 'file') {
-        const st = fs.statSync(src.path);
-        c.mtime = st.mtimeMs;
-        c.tabs = await S.parseFile(fs.readFileSync(src.path), src.path);
+        // Excel can still be writing the file when we notice the change, so try again once.
+        // The time stamp is only remembered after a good read, so a failed read is retried.
+        const read = async () => { const m = fs.statSync(src.path).mtimeMs; return { m, tabs: await S.parseFile(fs.readFileSync(src.path), src.path) }; };
+        let r;
+        try { r = await read(); } catch (e) { if (e.code === 'ENOENT') throw e; await new Promise((ok) => setTimeout(ok, 2000)); r = await read(); }
+        c.tabs = r.tabs;
+        c.mtime = r.m;
       } else {
         const { buffer } = await this.fetchLink(src.url, src.kind);
         c.tabs = await S.parseFile(buffer, src.url);
       }
       if (c.error) this.onError('');
       c.error = '';
+      c.updatedAt = Date.now();
     } catch (e) {
       const msg = e.code === 'ENOENT' ? 'The file was moved or deleted' : e.code === 'EBUSY' ? 'The file is busy, trying again soon' : (e.message || String(e));
       if (msg !== c.error) this.onError(src.name + ': ' + msg);
@@ -80,7 +85,24 @@ class TodoHub {
     }
   }
 
+  // the "Refresh now" button: read every link and file again straight away
+  async refreshNow() {
+    if (this.refreshing) return this.refreshing;
+    this.refreshing = this.refreshAll().finally(() => { this.refreshing = null; });
+    return this.refreshing;
+  }
+  // when the list is looked at, bring it up to date if it's more than a minute old
+  freshen(maxAgeMs = 60 * 1000) {
+    const stale = this.sources().some((s) => { const c = this.cache.get(s.id); return !c || !c.updatedAt || Date.now() - c.updatedAt > maxAgeMs; });
+    if (stale) this.refreshNow();
+  }
+
   async pollFiles() {
+    if (this.polling) return;
+    this.polling = true;
+    try { await this.pollFilesOnce(); } finally { this.polling = false; }
+  }
+  async pollFilesOnce() {
     let changed = false;
     for (const src of this.settings.todoSources.filter((s) => s.kind === 'file')) {
       let m = 0;
@@ -140,6 +162,7 @@ class TodoHub {
       tomorrow: pick((it) => it.date === tomorrowKey),
       hidden: all.filter((it) => it.mark === 'hidden' && it.date >= S.dayKey(addDays(now, -OVERDUE_DAYS))).length,
       leadMin: this.settings.calendarLeadMin,
+      refreshing: !!this.refreshing,
       sources: this.sources().map((src) => {
         const c = this.cache.get(src.id) || { loading: true };
         const tabs = (c.tabs || []).map((tab) => {
@@ -147,7 +170,7 @@ class TodoHub {
           return { name: tab.name, headers: cols.headers, cols: { date: cols.date, title: cols.title, time: cols.time, status: cols.status, repeat: cols.repeat }, sure: cols.sure, chosen: !!(src.cols && src.cols[tab.name]) };
         });
         const count = all.filter((it) => it.key.startsWith((src.kind === 'calendar' ? 'cal|' : src.id + '|'))).length;
-        return { id: src.id, kind: src.kind, name: src.name, where: src.path || src.url, error: c.error || '', loading: !c.tabs && !c.text && !c.error, tabs, count, unsure: tabs.some((t) => !t.sure && t.cols.date >= 0) };
+        return { id: src.id, kind: src.kind, name: src.name, where: src.path || src.url, error: c.error || '', updatedAt: c.updatedAt || 0, loading: !c.tabs && !c.text && !c.error, tabs, count, unsure: tabs.some((t) => !t.sure && t.cols.date >= 0) };
       }),
     };
   }

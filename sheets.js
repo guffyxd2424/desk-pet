@@ -26,13 +26,15 @@ function downloadUrls(url) {
     // published: /spreadsheets/d/e/<key>/pubhtml or /pub?output=csv -> the whole workbook as .xlsx (all tabs)
     const pub = u.pathname.match(/^\/spreadsheets\/d\/e\/([\w-]+)/);
     if (pub) {
+      // a throwaway parameter so no cache between here and Google hands back an old copy
+      out.push(`https://docs.google.com/spreadsheets/d/e/${pub[1]}/pub?output=xlsx&cachebust=${Date.now()}`);
       out.push(`https://docs.google.com/spreadsheets/d/e/${pub[1]}/pub?output=xlsx`);
       if (u.searchParams.get('gid')) out.push(`https://docs.google.com/spreadsheets/d/e/${pub[1]}/pub?gid=${u.searchParams.get('gid')}&single=true&output=xlsx`);
       return out;
     }
     // a normal sheet link shared as "anyone with the link can view"
     const id = u.pathname.match(/^\/spreadsheets\/d\/([\w-]+)/);
-    if (id) out.push(`https://docs.google.com/spreadsheets/d/${id[1]}/export?format=xlsx`);
+    if (id) out.push(`https://docs.google.com/spreadsheets/d/${id[1]}/export?format=xlsx&cachebust=${Date.now()}`, `https://docs.google.com/spreadsheets/d/${id[1]}/export?format=xlsx`);
     return out;
   }
   if (kind === 'onedrive') {
