@@ -12,7 +12,7 @@ const IS_MAC = process.platform === 'darwin';
 const hooks = require('./hooks');
 const { ActivityWatcher } = require('./activity');
 const { Updater } = require('./updater');
-const { normalizeUrl } = require('./calendar');
+const { normalizeUrl, googleIcalUrl } = require('./calendar');
 const { TodoHub } = require('./todo');
 const sheets = require('./sheets');
 
@@ -255,7 +255,7 @@ const todayKey = () => sheets.dayKey(new Date());
 
 async function fetchCalendar(url) {
   const res = await net.fetch(url, { cache: 'no-store' });
-  if (res.status === 404 || res.status === 401 || res.status === 403) throw new Error('Google no longer accepts that calendar link (was it reset?)');
+  if (res.status === 404 || res.status === 401 || res.status === 403) throw new Error(/\/public\//.test(url) ? 'That calendar isn\'t public. Use its "Secret address in iCal format" from Google Calendar settings instead' : 'Google no longer accepts that calendar link (was it reset?)');
   if (!res.ok) throw new Error('Calendar answered ' + res.status);
   return res.text();
 }
@@ -327,7 +327,7 @@ function stopTodo() { if (todo) todo.stop(); }
 
 // a pasted link: a Google Calendar, a published Google Sheet, or an Excel file on OneDrive
 async function addLink(text) {
-  const url = normalizeUrl(text);
+  const url = googleIcalUrl(normalizeUrl(text));
   if (!url) return { ok: false, message: 'That doesn\'t look like a link. Copy the whole address and paste it again.' };
   if (settings.calendarUrls.includes(url) || settings.todoSources.some((s) => s.url === url)) return { ok: false, message: 'That link is already added.' };
   let kind = sheets.linkKind(url);
@@ -341,7 +341,7 @@ async function addLink(text) {
         await todo.refreshAll();
         return { ok: true, message: 'Calendar added! I\'ll remind you ' + settings.calendarLeadMin + ' min before things start.' };
       }
-      if (kind) throw new Error('That link is not a calendar');
+      if (kind) throw new Error('That isn\'t your calendar\'s iCal address. In Google Calendar open Settings, click your calendar, scroll to "Integrate calendar" and copy "Secret address in iCal format"');
       kind = 'link';
     }
     const { buffer, filename } = await fetchLink(url, kind);

@@ -14,11 +14,46 @@ const LINK_REFRESH_MS = 2 * 60 * 1000;
 const FILE_POLL_MS = 5 * 1000;
 const CHECK_MS = 30 * 1000;
 const OVERDUE_DAYS = 14;
+const WEEK_DAYS = 7; // "This week": the days after tomorrow, up to a week from today
 const EVENING_HOUR = 16;
 const MORNING_HOUR = 6;
 
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+
+// "Dentist 2pm", "dentist" and "Dentist!" are the same thing
+function normTitle(t) {
+  return String(t).toLowerCase()
+    .replace(/\b\d{1,2}([:.]\d{2})?\s*(am|pm|a\.m\.|p\.m\.)?(?=\s|$|[^\p{L}\p{N}])/giu, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+function sameThing(a, b) {
+  if (a.date !== b.date || a.srcId === b.srcId) return false;
+  if (a.start && b.start && Math.abs(a.start - b.start) > 60 * 60 * 1000) return false; // different times: two things
+  const x = normTitle(a.title), y = normTitle(b.title);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [s, l] = x.length < y.length ? [x, y] : [y, x];
+  return s.length >= 5 && (' ' + l + ' ').includes(' ' + s + ' ');
+}
+function mergeSame(items) {
+  const out = [];
+  for (const it of items) {
+    const twin = out.find((o) => sameThing(o, it));
+    if (!twin) { out.push({ ...it, keys: [it.key], srcIds: [it.srcId], sources: [{ kind: it.kind, name: it.source }] }); continue; }
+    twin.keys.push(it.key);
+    twin.srcIds.push(it.srcId);
+    twin.sources.push({ kind: it.kind, name: it.source });
+    // keep the version with a time, and the shorter name ("Dentist" over "Dentist 2pm")
+    if (!twin.start && it.start) Object.assign(twin, { start: it.start, allDay: false });
+    if (normTitle(it.title).length && it.title.length < twin.title.length) twin.title = it.title;
+    if (!twin.location && it.location) twin.location = it.location;
+    twin.overdue = twin.overdue && it.overdue;
+    twin.repeats = twin.repeats || it.repeats;
+  }
+  for (const o of out) o.source = o.sources.map((s) => s.name).join(' + ');
+  return out;
+}
 
 class TodoHub {
   // settings: the app's settings object (calendarUrls, todoSources, todoMarks, todoReminded, calendarLeadMin)
@@ -121,30 +156,35 @@ class TodoHub {
     return { ...guess, ...o, sure: true, headers: guess.headers };
   }
 
-  // all items between OVERDUE_DAYS ago and the end of tomorrow, with their marks
+  // all items between OVERDUE_DAYS ago and a week from today, with their marks. The same thing in
+  // a calendar and a sheet (same day, same name) becomes one item that lists both sources.
   items(now = new Date()) {
     const today = startOfDay(now);
-    const tomorrow = addDays(today, 1);
+    const weekEnd = addDays(today, WEEK_DAYS);
     const out = [];
     for (const src of this.sources()) {
       const c = this.cache.get(src.id);
       if (!c) continue;
       try {
         if (src.kind === 'calendar' && c.text) {
-          for (const ev of upcomingEvents(c.text, today, new Date(+addDays(today, 2) - 1), { allDay: true })) {
-            out.push({ key: 'cal|' + ev.key, title: ev.title, date: ev.date || S.dayKey(ev.start), start: ev.start, allDay: !ev.start, source: 'Calendar', location: ev.location, overdue: false });
+          for (const ev of upcomingEvents(c.text, today, new Date(+addDays(weekEnd, 1) - 1), { allDay: true })) {
+            out.push({ key: 'cal|' + ev.key, title: ev.title, date: ev.date || S.dayKey(ev.start), start: ev.start, allDay: !ev.start, source: 'Calendar', kind: 'calendar', srcId: src.id, location: ev.location, overdue: false });
           }
         } else if (c.tabs) {
           for (const tab of c.tabs) {
             const cols = this.columns(src, tab);
-            out.push(...S.itemsFromTab(tab, cols, { from: addDays(today, -OVERDUE_DAYS), to: tomorrow, today, prefix: src.id + '|' + tab.name, source: c.tabs.length > 1 ? src.name + ' · ' + tab.name : src.name }));
+            const found = S.itemsFromTab(tab, cols, { from: addDays(today, -OVERDUE_DAYS), to: weekEnd, today, prefix: src.id + '|' + tab.name, source: c.tabs.length > 1 ? src.name + ' · ' + tab.name : src.name });
+            out.push(...found.map((it) => ({ ...it, kind: src.kind === 'gsheet' ? 'gsheet' : 'excel', srcId: src.id })));
           }
         }
       } catch (e) { console.error('[todo]', src.name, e); }
     }
     const seen = new Set();
     const marks = this.settings.todoMarks;
-    return out.filter((it) => !seen.has(it.key) && seen.add(it.key)).map((it) => ({ ...it, mark: marks[it.key] ? marks[it.key].s : null }));
+    return mergeSame(out.filter((it) => !seen.has(it.key) && seen.add(it.key))).map((it) => {
+      const m = it.keys.map((k) => marks[k] && marks[k].s).find(Boolean) || null;
+      return { ...it, mark: m };
+    });
   }
 
   // { overdue, today, tomorrow, hidden, sources } for the windows; Dates become numbers
@@ -160,6 +200,7 @@ class TodoHub {
       overdue: pick((it) => it.overdue && it.date < todayKey),
       today: pick((it) => it.date === todayKey),
       tomorrow: pick((it) => it.date === tomorrowKey),
+      week: pick((it) => it.date > tomorrowKey),
       hidden: all.filter((it) => it.mark === 'hidden' && it.date >= S.dayKey(addDays(now, -OVERDUE_DAYS))).length,
       leadMin: this.settings.calendarLeadMin,
       refreshing: !!this.refreshing,
@@ -169,7 +210,7 @@ class TodoHub {
           const cols = this.columns(src, tab);
           return { name: tab.name, headers: cols.headers, cols: { date: cols.date, title: cols.title, time: cols.time, status: cols.status, repeat: cols.repeat }, sure: cols.sure, chosen: !!(src.cols && src.cols[tab.name]) };
         });
-        const count = all.filter((it) => it.key.startsWith((src.kind === 'calendar' ? 'cal|' : src.id + '|'))).length;
+        const count = all.filter((it) => it.srcIds.includes(src.id) && it.date <= tomorrowKey).length;
         return { id: src.id, kind: src.kind, name: src.name, where: src.path || src.url, error: c.error || '', updatedAt: c.updatedAt || 0, loading: !c.tabs && !c.text && !c.error, tabs, count, unsure: tabs.some((t) => !t.sure && t.cols.date >= 0) };
       }),
     };
@@ -178,12 +219,16 @@ class TodoHub {
   // first click crosses out, second hides; on a hidden item it brings it back
   mark(key) {
     const m = this.settings.todoMarks;
-    const it = this.items().find((x) => x.key === key);
+    const it = this.items().find((x) => x.key === key || x.keys.includes(key));
     const date = it ? it.date : S.dayKey(new Date());
-    const cur = m[key] ? m[key].s : null;
-    if (!cur) m[key] = { s: 'crossed', d: date };
-    else if (cur === 'crossed') m[key] = { s: 'hidden', d: date };
-    else delete m[key];
+    const keys = it ? it.keys : [key];
+    const cur = it ? it.mark : (m[key] ? m[key].s : null);
+    // a merged item is crossed out (or removed) everywhere it came from
+    for (const k of keys) {
+      if (!cur) m[k] = { s: 'crossed', d: date };
+      else if (cur === 'crossed') m[k] = { s: 'hidden', d: date };
+      else delete m[k];
+    }
     this.prune();
     this.save();
     this.onChange();
