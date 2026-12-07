@@ -564,7 +564,7 @@ function openSoundWindow() {
   if (soundWin && !soundWin.isDestroyed()) { soundWin.show(); soundWin.focus(); return; }
   soundWin = new BrowserWindow({
     width: 440, height: 800, minWidth: 380, minHeight: 480,
-    title: 'Sound', backgroundColor: '#fdf6ec', autoHideMenuBar: true, show: false,
+    title: 'Sound', backgroundColor: '#fbf8ef', autoHideMenuBar: true, show: false,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'sounds-preload.js'), contextIsolation: true, sandbox: true },
   });
