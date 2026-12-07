@@ -1,10 +1,10 @@
 // the Sound window: on/off, volume, and which sound pack the pet uses
 const PACKS = [
-  { id: 'chimes', name: 'Chimes', blurb: 'The classic soft ding-dong' },
-  { id: 'squeaks', name: 'Cute squeaks', blurb: 'Little rising squeaks' },
-  { id: 'retro', name: 'Retro 8-bit', blurb: 'Bleeps from an old game console' },
-  { id: 'bells', name: 'Soft bells', blurb: 'Low, ringing and calm' },
-  { id: 'alien', name: 'Alien chatter', blurb: 'A little alien talking to you' },
+  { icon: '🔔', id: 'chimes', name: 'Chimes', blurb: 'The classic soft ding-dong' },
+  { icon: '🐭', id: 'squeaks', name: 'Cute squeaks', blurb: 'Little rising squeaks' },
+  { icon: '👾', id: 'retro', name: 'Retro 8-bit', blurb: 'Bleeps from an old game console' },
+  { icon: '🎐', id: 'bells', name: 'Soft bells', blurb: 'Low, ringing and calm' },
+  { icon: '👽', id: 'alien', name: 'Alien chatter', blurb: 'A little alien talking to you' },
 ];
 const MOMENTS = [['asking', 'Needs you'], ['oops', 'Oops'], ['notify', 'Notification']];
 
@@ -35,8 +35,9 @@ for (const p of PACKS) {
   card.dataset.id = p.id;
   card.setAttribute('role', 'radio');
   card.tabIndex = 0;
-  card.innerHTML = '<div class="dot"></div><div class="what"><div class="name"></div><div class="blurb"></div></div><div class="plays"></div>';
+  card.innerHTML = '<div class="icon" aria-hidden="true"></div><div class="dot"></div><div class="what"><div class="name"></div><div class="blurb"></div></div><div class="plays"></div>';
   card.querySelector('.name').textContent = p.name;
+  card.querySelector('.icon').textContent = p.icon;
   card.querySelector('.blurb').textContent = p.blurb;
   const plays = card.querySelector('.plays');
   for (const [m, label] of MOMENTS) {
