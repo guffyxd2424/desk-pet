@@ -2,7 +2,7 @@
 // - transparent always-on-top window in the bottom-right corner
 // - local HTTP endpoint (127.0.0.1 only) that Claude Code hooks post to
 // - watcher for Windows notifications (includes phone notifications mirrored by Phone Link)
-const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain, shell, clipboard, net } = require('electron');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
@@ -12,6 +12,7 @@ const IS_MAC = process.platform === 'darwin';
 const hooks = require('./hooks');
 const { ActivityWatcher } = require('./activity');
 const { Updater } = require('./updater');
+const { CalendarWatcher, normalizeUrl } = require('./calendar');
 
 const PORT = 47823;
 const CHARACTERS = [['redpanda', 'Red panda'], ['duck', 'Duck'], ['crab', 'Crab'], ['turtle', 'Turtle'], ['rabbit', 'Rabbit'], ['otter', 'Otter'], ['whale', 'Whale'], ['koala', 'Koala']];
@@ -31,9 +32,11 @@ let activity = null;
 let updater = null;
 let updateOfferedAt = 0;
 let userAway = false;
+let calendar = null;
+let calendarStatus = null;
 
 const settingsPath = () => path.join(app.getPath('userData'), 'pet-settings.json');
-let settings = { corner: 'bottom-right', watchNotifications: true, scale: 0.5, muted: false, character: 'redpanda', sleepyAtNight: true, followMe: true, v: 2 };
+let settings = { corner: 'bottom-right', watchNotifications: true, scale: 0.5, muted: false, character: 'redpanda', sleepyAtNight: true, followMe: true, calendarUrls: [], calendarLeadMin: 30, v: 2 };
 function loadSettings() {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
@@ -240,6 +243,74 @@ function startServer() {
   server.listen(PORT, '127.0.0.1');
 }
 
+// ---------- calendar reminders ----------
+const GCAL_HELP = 'https://calendar.google.com/calendar/u/0/r/settings';
+const clockTime = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+async function fetchCalendar(url) {
+  const res = await net.fetch(url, { cache: 'no-store' });
+  if (res.status === 404 || res.status === 401 || res.status === 403) throw new Error('Google no longer accepts that calendar link (was it reset?)');
+  if (!res.ok) throw new Error('Calendar answered ' + res.status);
+  return res.text();
+}
+
+function startCalendar() {
+  stopCalendar();
+  if (!settings.calendarUrls.length) return;
+  calendar = new CalendarWatcher({
+    urls: settings.calendarUrls,
+    leadMin: settings.calendarLeadMin,
+    fetchText: fetchCalendar,
+    onStatus: (st) => {
+      if (st.error && (!calendarStatus || calendarStatus.error !== st.error)) send({ type: 'state', state: 'oops', text: 'Calendar: ' + short(st.error, 70), ttl: 6000 });
+      calendarStatus = st;
+    },
+    onSoon: (ev, mins) => {
+      const body = 'at ' + clockTime(ev.start) + (ev.location ? ' · ' + short(ev.location, 40) : '');
+      // stays up for a while (click the pet to dismiss) so you don't miss it
+      send({ type: 'notify', app: '📅 In ' + mins + ' min', title: short(ev.title, 60), body, ttl: 5 * 60 * 1000 });
+    },
+  });
+  calendar.start();
+}
+function stopCalendar() { if (calendar) { calendar.stop(); calendar = null; } calendarStatus = null; }
+
+async function connectCalendarFromClipboard() {
+  const url = normalizeUrl(clipboard.readText());
+  if (!url) {
+    send({ type: 'state', state: 'asking', text: 'Copy your calendar\'s "Secret address in iCal format" first, then pick Paste again', ttl: 9000 });
+    return;
+  }
+  if (settings.calendarUrls.includes(url)) { send({ type: 'state', state: 'idle', text: 'That calendar is already connected', ttl: 4000 }); return; }
+  send({ type: 'state', state: 'reading', text: 'Checking your calendar…' });
+  try {
+    const text = await fetchCalendar(url);
+    if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error('That link is not a calendar');
+  } catch (e) {
+    send({ type: 'state', state: 'oops', text: 'Could not read that calendar: ' + short(e.message, 60), ttl: 7000 });
+    return;
+  }
+  settings.calendarUrls.push(url);
+  saveSettings();
+  startCalendar();
+  send({ type: 'state', state: 'done', text: 'Calendar connected! I\'ll tell you ' + settings.calendarLeadMin + ' min before things start', ttl: 6000 });
+}
+
+function calendarMenu() {
+  const n = settings.calendarUrls.length;
+  const next = calendarStatus && calendarStatus.next;
+  const lead = (m) => ({ label: m + ' minutes before', type: 'radio', checked: settings.calendarLeadMin === m, click: () => { settings.calendarLeadMin = m; saveSettings(); startCalendar(); } });
+  return [
+    { label: n ? n + (n === 1 ? ' calendar' : ' calendars') + ' connected' + (calendarStatus && calendarStatus.error ? ' (can\'t reach it right now)' : ' ✓') : 'Not connected', enabled: false },
+    ...(next ? [{ label: 'Next: ' + short(next.title, 40) + ' at ' + clockTime(next.start), enabled: false }] : []),
+    { type: 'separator' },
+    { label: 'Find my calendar link (opens Google Calendar settings)', click: () => shell.openExternal(GCAL_HELP) },
+    { label: n ? 'Add another calendar (paste link)' : 'Connect (paste calendar link)', click: connectCalendarFromClipboard },
+    { label: 'Remind me', submenu: [lead(10), lead(15), lead(30), lead(60)] },
+    { label: 'Disconnect calendars', enabled: n > 0, click: () => { settings.calendarUrls = []; saveSettings(); stopCalendar(); send({ type: 'state', state: 'idle', text: 'Calendar disconnected', ttl: 3000 }); } },
+  ];
+}
+
 // ---------- tray ----------
 function trayIcon() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png'));
@@ -262,6 +333,7 @@ function buildMenu() {
         settings.watchNotifications = mi.checked; saveSettings();
         mi.checked ? startWatcher() : stopWatcher();
       } },
+    { label: 'Google Calendar reminders', submenu: calendarMenu() },
     { label: 'Character', submenu: CHARACTERS.map(([id, label]) => ({ label, type: 'radio', checked: settings.character === id, click: () => { settings.character = id; saveSettings(); send({ type: 'character', id }); send({ type: 'state', state: 'done', text: 'Hi, I\'m your ' + label.toLowerCase() + '!', ttl: 3000 }); } })) },
     { label: 'Work along with me (follow my apps)', type: 'checkbox', checked: settings.followMe, click: (mi) => {
         settings.followMe = mi.checked; saveSettings();
@@ -273,7 +345,8 @@ function buildMenu() {
     { label: settings.corner === 'custom' ? 'Move to corner' : 'Corner', submenu: [corner('bottom-right', 'Bottom right'), corner('bottom-left', 'Bottom left'), corner('top-right', 'Top right'), corner('top-left', 'Top left')] },
     { label: 'Size', submenu: [size(0.4, 'Small'), size(0.5, 'Medium'), size(0.75, 'Large'), size(1, 'Extra large')] },
     { label: 'Preview animations', submenu: Object.entries(PREVIEWS).map(([s, [label, text]]) => ({ label, click: () => send({ type: 'state', state: s, text, ttl: 6000, alert: s === 'asking' }) }))
-        .concat([{ label: 'notification', click: () => send({ type: 'notify', app: 'Phone', title: 'Mom', body: 'Dinner at 7?' }) }]) },
+        .concat([{ label: 'notification', click: () => send({ type: 'notify', app: 'Phone', title: 'Mom', body: 'Dinner at 7?' }) },
+          { label: 'calendar reminder', click: () => send({ type: 'notify', app: '📅 In 30 min', title: 'Team standup', body: 'at 10:00 AM', ttl: 20000 }) }]) },
     { label: IS_MAC ? 'Start at login' : 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (mi) => app.setLoginItemSettings({ openAtLogin: mi.checked }) },
     updater && updater.ready
       ? { label: 'Install update (' + updater.ready.version + ')', click: () => updater.install() }
@@ -336,6 +409,8 @@ app.whenReady().then(() => {
   createTray();
   startServer();
   if (settings.watchNotifications) startWatcher();
+  // after the hello bubble, so a reminder that's already due isn't hidden by it
+  win.webContents.once('did-finish-load', () => setTimeout(startCalendar, 4000));
   updater = new Updater({ onReady: offerUpdate, onStatus: (text) => send({ type: 'state', state: 'idle', text, ttl: 4000 }) });
   updater.start();
   if (settings.followMe) win.webContents.once('did-finish-load', () => setTimeout(startActivity, 1500));
@@ -349,4 +424,4 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', (e) => e.preventDefault());
-app.on('before-quit', () => { stopWatcher(); if (activity) activity.stop(); });
+app.on('before-quit', () => { stopWatcher(); stopCalendar(); if (activity) activity.stop(); });
