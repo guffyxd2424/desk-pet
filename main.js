@@ -38,7 +38,7 @@ let todo = null;
 let todoError = '';
 
 const settingsPath = () => path.join(app.getPath('userData'), 'pet-settings.json');
-let settings = { corner: 'bottom-right', watchNotifications: true, scale: 0.5, muted: false, character: 'redpanda', sleepyAtNight: true, followMe: true, calendarUrls: [], calendarLeadMin: 30, todoSources: [], todoMarks: {}, todoReminded: {}, v: 2 };
+let settings = { corner: 'bottom-right', watchNotifications: true, scale: 0.5, muted: false, soundPack: 'chimes', volume: 0.5, character: 'redpanda', sleepyAtNight: true, followMe: true, calendarUrls: [], calendarLeadMin: 30, todoSources: [], todoMarks: {}, todoReminded: {}, v: 2 };
 function loadSettings() {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
@@ -541,13 +541,47 @@ function openGuide() {
   });
   guideWin.setMenu(null);
   guideWin.loadFile(path.join(__dirname, 'renderer', 'guide.html'), {
-    query: { char: settings.character, muted: settings.muted ? '1' : '0', platform: process.platform },
+    query: { char: settings.character, muted: settings.muted ? '1' : '0', pack: settings.soundPack, volume: String(settings.volume), platform: process.platform },
   });
   guideWin.once('ready-to-show', () => guideWin.show());
   guideWin.on('closed', () => { guideWin = null; });
   // links (none today) open in the browser, never inside the guide
   guideWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
+
+// ---------- Sound window: on/off, volume, sound pack ----------
+const SOUND_PACKS = [['chimes', 'Chimes'], ['squeaks', 'Cute squeaks'], ['retro', 'Retro 8-bit'], ['bells', 'Soft bells']];
+let soundWin = null;
+function sendSound() { send({ type: 'sound', pack: settings.soundPack, volume: settings.volume }); }
+function setSoundSettings(patch) {
+  if (typeof patch.muted === 'boolean') { settings.muted = patch.muted; send({ type: 'muted', muted: settings.muted }); }
+  if (SOUND_PACKS.some(([id]) => id === patch.pack)) settings.soundPack = patch.pack;
+  if (typeof patch.volume === 'number' && isFinite(patch.volume)) settings.volume = Math.round(Math.max(0, Math.min(1, patch.volume)) * 100) / 100;
+  saveSettings();
+  sendSound();
+}
+function openSoundWindow() {
+  if (soundWin && !soundWin.isDestroyed()) { soundWin.show(); soundWin.focus(); return; }
+  soundWin = new BrowserWindow({
+    width: 440, height: 720, minWidth: 380, minHeight: 480,
+    title: 'Sound', backgroundColor: '#fdf6ec', autoHideMenuBar: true, show: false,
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'sounds-preload.js'), contextIsolation: true, sandbox: true },
+  });
+  soundWin.setMenu(null);
+  soundWin.loadFile(path.join(__dirname, 'renderer', 'sounds.html'));
+  soundWin.once('ready-to-show', () => soundWin.show());
+  soundWin.on('closed', () => { soundWin = null; });
+  soundWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  soundWin.webContents.on('will-navigate', (e) => e.preventDefault());
+}
+const fromSoundWin = (e) => soundWin && !soundWin.isDestroyed() && e.sender === soundWin.webContents;
+ipcMain.handle('sound:get', (e) => (fromSoundWin(e) ? { muted: settings.muted, pack: settings.soundPack, volume: settings.volume } : null));
+ipcMain.on('sound:set', (e, patch) => { if (fromSoundWin(e) && patch && typeof patch === 'object') setSoundSettings(patch); });
+ipcMain.on('sound:preview', (e, pack, moment) => {
+  if (!fromSoundWin(e) || !SOUND_PACKS.some(([id]) => id === pack) || !['asking', 'oops', 'notify'].includes(moment)) return;
+  send({ type: 'playSound', pack, moment });
+});
 
 // ---------- tray ----------
 function trayIcon() {
@@ -582,19 +616,29 @@ function buildMenu() {
         showAgenda();
       } },
     { label: 'Google Calendar reminders', submenu: calendarMenu() },
-    { label: 'Character', submenu: CHARACTERS.map(([id, label]) => ({ label, type: 'radio', checked: settings.character === id, click: () => { settings.character = id; saveSettings(); send({ type: 'character', id }); send({ type: 'state', state: 'done', text: 'Hi, I\'m your ' + label.toLowerCase() + '!', ttl: 3000 }); } })) },
-    { label: 'Work along with me (follow my apps)', type: 'checkbox', checked: settings.followMe, click: (mi) => {
-        settings.followMe = mi.checked; saveSettings();
-        mi.checked ? startActivity() : stopActivity();
-      } },
-    { label: 'Sleepy at night (10 PM – 6 AM)', type: 'checkbox', checked: settings.sleepyAtNight, click: (mi) => { settings.sleepyAtNight = mi.checked; saveSettings(); send({ type: 'night', enabled: mi.checked }); } },
-    { label: 'Sound', type: 'checkbox', checked: !settings.muted, click: (mi) => { settings.muted = !mi.checked; saveSettings(); send({ type: 'muted', muted: settings.muted }); } },
+    { label: 'Pet settings', submenu: [
+        { label: 'Character', submenu: CHARACTERS.map(([id, label]) => ({ label, type: 'radio', checked: settings.character === id, click: () => { settings.character = id; saveSettings(); send({ type: 'character', id }); send({ type: 'state', state: 'done', text: 'Hi, I\'m your ' + label.toLowerCase() + '!', ttl: 3000 }); } })) },
+        { label: 'Sound', submenu: [
+            { label: 'Sound on', type: 'checkbox', checked: !settings.muted, click: (mi) => setSoundSettings({ muted: !mi.checked }) },
+            { type: 'separator' },
+            ...SOUND_PACKS.map(([id, label]) => ({ label, type: 'radio', checked: settings.soundPack === id, click: () => { setSoundSettings({ pack: id }); send({ type: 'playSound', pack: id, moment: 'asking' }); } })),
+            { type: 'separator' },
+            { label: 'Volume and preview…', click: openSoundWindow },
+          ] },
+        { label: 'Size', submenu: [size(0.4, 'Small'), size(0.5, 'Medium'), size(0.75, 'Large'), size(1, 'Extra large')] },
+        { label: settings.corner === 'custom' ? 'Move to corner' : 'Corner', submenu: [corner('bottom-right', 'Bottom right'), corner('bottom-left', 'Bottom left'), corner('top-right', 'Top right'), corner('top-left', 'Top left')] },
+        { type: 'separator' },
+        { label: 'Work along with me (follow my apps)', type: 'checkbox', checked: settings.followMe, click: (mi) => {
+            settings.followMe = mi.checked; saveSettings();
+            mi.checked ? startActivity() : stopActivity();
+          } },
+        { label: 'Sleepy at night (10 PM – 6 AM)', type: 'checkbox', checked: settings.sleepyAtNight, click: (mi) => { settings.sleepyAtNight = mi.checked; saveSettings(); send({ type: 'night', enabled: mi.checked }); } },
+        { type: 'separator' },
+        { label: 'Preview animations', submenu: Object.entries(PREVIEWS).map(([s, [label, text]]) => ({ label, click: () => send({ type: 'state', state: s, text, ttl: 6000, alert: s === 'asking' }) }))
+            .concat([{ label: 'notification', click: () => send({ type: 'notify', app: 'Phone', title: 'Mom', body: 'Dinner at 7?' }) },
+              { label: 'calendar reminder', click: () => send({ type: 'notify', app: '📅 In 30 min', title: 'Team standup', body: 'at 10:00 AM', ttl: 20000 }) }]) },
+    ] },
     { type: 'separator' },
-    { label: settings.corner === 'custom' ? 'Move to corner' : 'Corner', submenu: [corner('bottom-right', 'Bottom right'), corner('bottom-left', 'Bottom left'), corner('top-right', 'Top right'), corner('top-left', 'Top left')] },
-    { label: 'Size', submenu: [size(0.4, 'Small'), size(0.5, 'Medium'), size(0.75, 'Large'), size(1, 'Extra large')] },
-    { label: 'Preview animations', submenu: Object.entries(PREVIEWS).map(([s, [label, text]]) => ({ label, click: () => send({ type: 'state', state: s, text, ttl: 6000, alert: s === 'asking' }) }))
-        .concat([{ label: 'notification', click: () => send({ type: 'notify', app: 'Phone', title: 'Mom', body: 'Dinner at 7?' }) },
-          { label: 'calendar reminder', click: () => send({ type: 'notify', app: '📅 In 30 min', title: 'Team standup', body: 'at 10:00 AM', ttl: 20000 }) }]) },
     { label: IS_MAC ? 'Start at login' : 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (mi) => app.setLoginItemSettings({ openAtLogin: mi.checked }) },
     updater && updater.ready
       ? { label: 'Install update (' + updater.ready.version + ')', click: () => updater.install() }
@@ -676,6 +720,7 @@ app.whenReady().then(() => {
   if (settings.followMe) win.webContents.once('did-finish-load', () => setTimeout(startActivity, 1500));
   win.webContents.once('did-finish-load', () => {
     send({ type: 'muted', muted: settings.muted });
+    sendSound();
     send({ type: 'character', id: settings.character });
     send({ type: 'night', enabled: settings.sleepyAtNight });
     const st = hooks.status();

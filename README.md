@@ -5,6 +5,8 @@ Pick from 8 characters: red panda, duck, crab, turtle, rabbit, otter, whale and 
 
 Right-click the pet → **How your pet reacts…** to see every reaction below on a live pet, with a **Try it** button for each.
 
+Right-click → **Pet settings → Sound** to pick a sound (Chimes, Cute squeaks, Retro 8-bit or Soft bells) or open **Volume and preview…** for a volume slider and ▶ buttons to hear each one. The pet makes a sound when Claude needs you, when something fails, and for notifications and reminders.
+
 | When…                         | your pet…                                                     |
 |-------------------------------|---------------------------------------------------------------|
 | you're coding, writing docs or email | types on its little laptop (it follows the app in front)   |
@@ -40,7 +42,7 @@ Installed pets keep themselves up to date.
 
 ## Install (Windows 10/11)
 1. Run `DeskPet-Setup-2.0.0.exe`. Windows may say "Windows protected your PC" because the app isn't signed: click **More info → Run anyway**.
-2. The pet appears in the bottom-right corner. Right-click it → **Character** to choose your buddy.
+2. The pet appears in the bottom-right corner. Right-click it → **Pet settings → Character** to choose your buddy.
 3. Right-click → **Connect to Claude Code (install hooks)**, then restart any open Claude Code sessions.
 4. Optional: right-click → **Start with Windows**.
 

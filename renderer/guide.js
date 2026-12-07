@@ -5,12 +5,15 @@ const qs = new URLSearchParams(location.search);
 const IS_MAC = qs.get('platform') === 'darwin';
 let char = CHARACTERS.some((c) => c.id === qs.get('char')) ? qs.get('char') : 'redpanda';
 let muted = qs.get('muted') === '1';
+const soundPack = qs.get('pack') || 'chimes';
+const volume = qs.has('volume') ? +qs.get('volume') : 0.5;
 
 const frame = document.getElementById('pet');
 frame.src = 'index.html?guide=1&scale=1&char=' + encodeURIComponent(char);
 const send = (msg) => frame.contentWindow && frame.contentWindow.postMessage(msg, '*');
 frame.addEventListener('load', () => {
   send({ type: 'muted', muted });
+  send({ type: 'sound', pack: soundPack, volume });
   send({ type: 'state', state: 'done', text: 'Hi! Press Try it and watch me', ttl: 3500, source: 'user', quiet: true });
 });
 

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Sound</title>
+<link rel="stylesheet" href="todo-common.css">
+<link rel="stylesheet" href="sounds.css">
+</head>
+<body>
+  <main>
+    <div class="top">
+      <h1>Sound</h1>
+      <label class="switch"><input type="checkbox" id="on"><span></span> <b id="on-label">On</b></label>
+    </div>
+    <p class="hint">Your pet plays a sound when Claude needs you, when something fails, and for notifications and reminders. Press ▶ to hear one.</p>
+
+    <h2>Volume</h2>
+    <div class="volume">
+      <span class="ico" aria-hidden="true">🔈</span>
+      <input type="range" id="volume" min="0" max="100" step="5" aria-label="Volume">
+      <span class="ico" aria-hidden="true">🔊</span>
+      <output id="vol-out">50%</output>
+    </div>
+
+    <h2>Sounds</h2>
+    <div id="packs" role="radiogroup" aria-label="Sounds"></div>
+  </main>
+  <script src="sounds.js"></script>
+</body>
+</html>

@@ -57,28 +57,65 @@ function hideBubble() { bubble.classList.add('hidden'); }
 // Sounds
 // ------------------------------------------------------------------
 let muted = false;
+let volume = 0.5;          // 0..1 from the volume slider; 0.5 is how loud the pet has always been
+let soundPack = 'chimes';
 let actx = null;
-function chime(notes, type = 'sine', vol = 0.08) {
-  if (muted) return;
+// notes are [frequency, start, length, glide-to frequency]
+function chime(notes, type = 'sine', vol = 0.08, force = false) {
+  if ((muted && !force) || volume <= 0) return;
   try {
     actx = actx || new AudioContext();
+    if (actx.state === 'suspended') actx.resume();
     const t0 = actx.currentTime;
-    notes.forEach(([f, dt, dur = 0.25]) => {
+    const peak = Math.max(0.0002, vol * volume * 2);
+    notes.forEach(([f, dt, dur = 0.25, f2]) => {
       const o = actx.createOscillator(), g = actx.createGain();
-      o.type = type; o.frequency.value = f;
+      o.type = type; o.frequency.setValueAtTime(f, t0 + dt);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dt + dur * 0.6);
       g.gain.setValueAtTime(0, t0 + dt);
-      g.gain.linearRampToValueAtTime(vol, t0 + dt + 0.015);
+      g.gain.linearRampToValueAtTime(peak, t0 + dt + 0.015);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + dur);
       o.connect(g).connect(actx.destination);
       o.start(t0 + dt); o.stop(t0 + dt + dur + 0.05);
     });
   } catch {}
 }
+// sound packs: the same for every character. "Claude is done" stays quiet.
+const PACKS = {
+  chimes: {
+    asking: [[[880, 0], [1175, 0.14, 0.4]], 'triangle', 0.09],
+    notify: [[[1318, 0, 0.18], [1568, 0.09, 0.3]], 'sine', 0.07],
+    oops: [[[523, 0, 0.18], [415, 0.12, 0.3]], 'triangle', 0.05],
+  },
+  squeaks: {
+    asking: [[[1100, 0, 0.13, 1700], [1300, 0.16, 0.18, 2100]], 'sine', 0.08],
+    notify: [[[1400, 0, 0.12, 2000], [1700, 0.1, 0.12, 2400]], 'sine', 0.065],
+    oops: [[[1000, 0, 0.32, 520]], 'sine', 0.07],
+  },
+  retro: {
+    asking: [[[659, 0, 0.08], [880, 0.08, 0.08], [1319, 0.16, 0.22]], 'square', 0.03],
+    notify: [[[1047, 0, 0.07], [1568, 0.07, 0.16]], 'square', 0.025],
+    oops: [[[392, 0, 0.11], [330, 0.11, 0.11], [262, 0.22, 0.26]], 'square', 0.028],
+  },
+  bells: {
+    asking: [[[523, 0, 1.0], [784, 0.2, 1.3]], 'sine', 0.085],
+    notify: [[[659, 0, 0.9], [988, 0.14, 1.1]], 'sine', 0.07],
+    oops: [[[440, 0, 0.8], [349, 0.22, 1.0]], 'sine', 0.065],
+  },
+};
+function playSound(moment, pack = soundPack, force = false) {
+  const p = PACKS[pack] || PACKS.chimes;
+  const s = p[moment];
+  if (s) chime(s[0], s[1], s[2], force);
+}
+function setSound(msg) {
+  if (msg.pack && PACKS[msg.pack]) soundPack = msg.pack;
+  if (typeof msg.volume === 'number') volume = Math.max(0, Math.min(1, msg.volume));
+}
 const SOUNDS = {
-  asking: () => chime([[880, 0], [1175, 0.14, 0.4]], 'triangle', 0.09),
-  notify: () => chime([[1318, 0, 0.18], [1568, 0.09, 0.3]], 'sine', 0.07),
-  done: () => chime([[784, 0], [988, 0.08], [1175, 0.16, 0.35]], 'sine', 0.06),
-  oops: () => chime([[523, 0, 0.18], [415, 0.12, 0.3]], 'triangle', 0.05),
+  asking: () => playSound('asking'),
+  notify: () => playSound('notify'),
+  oops: () => playSound('oops'),
 };
 
 // ------------------------------------------------------------------
@@ -137,7 +174,6 @@ function setState(next, { text, ttl, alert, then, source: src, sticky: stick } =
   if (next === 'thinking' || next === 'sleeping' || (next === 'idle' && !text) || (src === 'user' && !text)) hideBubble();
   if (text && next !== 'thinking') showBubble({ text, kind: alert ? 'alert' : next === 'oops' ? 'oops' : sticky ? 'done' : '' });
   if (next === 'asking' && alert) SOUNDS.asking();
-  if (next === 'done' && !arguments[1]?.quiet) SOUNDS.done();
   if (next === 'oops') SOUNDS.oops();
   if (ttl) revertTimer = setTimeout(() => (then ? setState(then) : revertToBase()), ttl);
   // a waiting 'done' gives up after 20 minutes
@@ -183,6 +219,8 @@ if (window.pet) {
     if (msg.type === 'state') setState(msg.state, msg);
     else if (msg.type === 'notify') notify(msg);
     else if (msg.type === 'muted') muted = msg.muted;
+    else if (msg.type === 'sound') setSound(msg);
+    else if (msg.type === 'playSound') playSound(msg.moment, msg.pack, true);
     else if (msg.type === 'scale') applyScale(msg.scale);
     else if (msg.type === 'character') useCharacter(msg.id);
     else if (msg.type === 'night') nightEnabled = msg.enabled;
@@ -206,6 +244,7 @@ if (inGuide) {
     if (msg.type === 'state') setState(msg.state, msg);
     else if (msg.type === 'notify') notify(msg);
     else if (msg.type === 'muted') muted = msg.muted;
+    else if (msg.type === 'sound') setSound(msg);
     else if (msg.type === 'character') useCharacter(msg.id);
     else if (msg.type === 'forceNight') { forceNight = !!msg.on; nextYawn = performance.now() + 800; }
     else if (msg.type === 'activity') onActivity(msg.mode, msg.label);
