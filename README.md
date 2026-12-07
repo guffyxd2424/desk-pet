@@ -66,6 +66,8 @@ Your pet shows what's on **today** (and what's coming **tomorrow**) from any she
    - **Google Calendar:** paste the calendar's *Secret address in iCal format*.
 3. Any columns work. The pet looks for a date column and a name column, and also uses a Time, a Done/Status and a Repeat column if there is one. If it isn't sure, it asks "Is this right?" in the window so you can pick the columns.
 
+Everything is combined into one list: calendar events (📅) and tasks from your sheets and Excel files sit together under Overdue, Today, Tomorrow and This week, with a one-line summary of your day at the top. If the same thing is in your calendar and a sheet (same day, same name), it shows once with both sources.
+
 What you'll see:
 - **Today's card** above the pet when the computer starts, the first time it wakes each day, and whenever you click the pet. Up to 4 things, then "and N more"; click the card for the full list.
 - **Reminders:** 30 minutes before things with a time (change it in the window), and for things with only a date, the afternoon before (from 4 PM) and the morning of the day.

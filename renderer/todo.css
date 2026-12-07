@@ -52,3 +52,18 @@ details summary { cursor: pointer; font-weight: 800; }
 details p { margin: 6px 0; opacity: .85; }
 .lead { font-size: 13px; font-weight: 700; display: flex; gap: 8px; align-items: center; }
 .lead select { font-size: 13px; }
+
+.summary { background: var(--note); border-radius: 6px 6px 18px 6px; padding: 10px 14px; font-weight: 700; font-size: 14px; margin: 6px 0 4px; box-shadow: 0 8px 12px -10px rgba(90, 70, 0, .45); }
+.list.week { background: #efe3ff; }
+.list .item .src { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.tag { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: rgba(255, 255, 255, .75); color: var(--ink); white-space: nowrap; }
+.tag-calendar { background: #6c5ce7; color: #fff; }
+.tag-gsheet { background: #1e8e3e; color: #fff; }
+.tag-excel { background: #217346; color: #fff; }
+.tag-plain { background: rgba(255, 255, 255, .6); color: var(--soft); }
+.list .item.is-event .tick { border-color: #6c5ce7; }
+.item.crossed .tag { opacity: .5; }
+
+.cal-hint { border: 2px dashed #6c5ce7; }
+.cal-hint .name { font-weight: 800; margin-bottom: 2px; }
+.cal-hint button { margin-top: 8px; }
