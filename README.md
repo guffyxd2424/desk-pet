@@ -51,7 +51,24 @@ Uninstall from Settings → Apps → Desk Pet. (Do "Remove Claude Code hooks" fi
 2. On the left, under **Settings for my calendars**, click your calendar, scroll to **Integrate calendar** and copy the **Secret address in iCal format**.
 3. Right-click the pet → **Google Calendar reminders → Connect (paste calendar link)**.
 
-The pet checks the calendar every 5 minutes and tells you 30 minutes before each timed event (change it to 10, 15 or 60 under **Remind me**). Recurring events count; all-day, cancelled and declined events are skipped. Add more calendars the same way. The link is kept only in the pet's settings file on your computer. Google Tasks don't appear in the calendar link, so only events get reminders.
+The pet checks the calendar every 5 minutes and tells you 30 minutes before each timed event (change it to 10, 15 or 60 under **Remind me**). Recurring events count; cancelled and declined events are skipped. All-day events show up on the to-do list (below) instead of the 30-minute reminder. Add more calendars the same way. The link is kept only in the pet's settings file on your computer. Google Tasks don't appear in the calendar link, so only events get reminders.
+
+## To-do list from Google Sheets, Excel and Google Calendar
+Your pet shows what's on **today** (and what's coming **tomorrow**) from any sheet you link, plus your Google Calendar.
+
+1. Right-click the pet → **To-do list, Google Sheets and Excel…**
+2. Add your links:
+   - **Google Sheet:** in Google Sheets pick *File › Share › Publish to web*, keep *Entire document*, click *Publish* and paste that link. Every tab is read.
+   - **Excel file on your computer** (also files in your OneDrive folder): click *Choose Excel file*. The pet re-reads it whenever you save.
+   - **Excel in OneDrive:** *Share* → *Anyone with the link can view* → *Copy link*, and paste it.
+   - **Google Calendar:** paste the calendar's *Secret address in iCal format*.
+3. Any columns work. The pet looks for a date column and a name column, and also uses a Time, a Done/Status and a Repeat column if there is one. If it isn't sure, it asks "Is this right?" in the window so you can pick the columns.
+
+What you'll see:
+- **Today's card** above the pet when the computer starts, the first time it wakes each day, and whenever you click the pet. Up to 4 things, then "and N more"; click the card for the full list.
+- **Reminders:** 30 minutes before things with a time (change it in the window), and for things with only a date, the afternoon before (from 4 PM) and the morning of the day.
+- **Crossing off:** in the to-do window, click a thing once to cross it out and again to remove it. Crossed out things stop reminding you. Your sheet is never changed.
+- Things from the last 14 days that you never crossed out carry over to today as **Overdue**. Rows marked done in the sheet are skipped.
 
 ## How it works
 - **Claude Code**: "Connect" adds small hooks to `%USERPROFILE%\.claude\settings.json` (a backup is saved as `settings.json.before-redpanda.bak`). Each hook sends the event to the pet on `127.0.0.1:47823`, your own computer only.

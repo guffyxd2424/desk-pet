@@ -1,0 +1,22 @@
+:root {
+  --bg: #fbf3e8; --card: #fffaf3; --edge: #ecdcc8; --ink: #4a2a1a; --soft: #8a6a5a;
+  --accent: #c65a2e; --accent-ink: #fff; --warn: #b8481f; --warn-bg: #fff0e0; --ok: #3d7a3a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #2a211c; --card: #352a23; --edge: #4a3b31; --ink: #f6e9dc; --soft: #c4ab98;
+    --accent: #ec8a5c; --accent-ink: #2a1a10; --warn: #f19a6e; --warn-bg: #3e2a20; --ok: #8fd08a;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--ink); }
+.item { display: flex; gap: 8px; align-items: baseline; }
+.item .when { flex: none; min-width: 58px; font-size: 12px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.item .when.overdue { color: var(--warn); }
+.item .what { flex: 1; min-width: 0; }
+.item .title { font-weight: 600; }
+.item .src { font-size: 11px; color: var(--soft); }
+.item.past .when { color: var(--soft); }
+.item.crossed .title { text-decoration: line-through; opacity: .5; }
+.item.crossed .when, .item.crossed .src { opacity: .5; }

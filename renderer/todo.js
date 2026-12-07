@@ -1,0 +1,140 @@
+// the to-do window: today, tomorrow and overdue things from every link, and the links themselves
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const shortDate = (ymd) => { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }); };
+const KIND = { calendar: '📅', gsheet: '🟩', file: '📗', onedrive: '☁️', sharepoint: '☁️', 'file-link': '📗', link: '🔗' };
+const FIELDS = [['date', 'Date'], ['title', 'Name'], ['time', 'Time'], ['status', 'Done / status'], ['repeat', 'Repeat']];
+
+function itemRow(it, when, whenClass) {
+  const d = el('div', 'item' + (it.mark === 'crossed' ? ' crossed' : '') + (it.past ? ' past' : ''));
+  const tick = el('span', 'tick', it.mark === 'crossed' ? '✓' : '');
+  const w = el('span', 'when' + (whenClass ? ' ' + whenClass : ''), when);
+  const what = el('span', 'what');
+  what.append(el('span', 'title', it.title), el('span', 'src', (it.repeats ? '↻ ' : '') + it.source + (it.location ? ' · ' + it.location : '')));
+  d.append(tick, w, what, el('span', 'again', 'click to remove'));
+  d.title = it.mark === 'crossed' ? 'Click again to remove it from the list' : 'Click to cross it out';
+  d.addEventListener('click', () => window.todo.mark(it.key));
+  return d;
+}
+
+function section(title, items, whenOf, cls, emptyText) {
+  const frag = document.createDocumentFragment();
+  frag.append(el('h3', cls || '', title));
+  const list = el('div', 'list');
+  if (!items.length) list.append(el('div', 'empty', emptyText));
+  for (const it of items) list.append(itemRow(it, ...whenOf(it)));
+  frag.append(list);
+  return frag;
+}
+
+function renderLists(s) {
+  const now = new Date(s.now);
+  $('day').textContent = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  const box = $('lists');
+  box.textContent = '';
+  if (!s.sources.length) {
+    box.append(el('p', 'hint', 'Nothing linked yet. Add a Google Sheet, an Excel file or a Google Calendar below, and your day shows up here and above your pet.'));
+  } else {
+    if (s.overdue.length) box.append(section('Overdue', s.overdue, (it) => [shortDate(it.date).replace(/,.*$/, ''), 'overdue'], 'overdue'));
+    box.append(section('Today', s.today, (it) => [it.start ? clock(it.start) : 'All day'], '', 'Nothing on for today'));
+    box.append(section('Tomorrow', s.tomorrow, (it) => [it.start ? clock(it.start) : 'All day'], '', 'Nothing on for tomorrow'));
+  }
+  const h = $('hidden');
+  h.textContent = '';
+  if (s.hidden) {
+    h.append(s.hidden + (s.hidden === 1 ? ' removed thing. ' : ' removed things. '));
+    const a = el('a', '', 'Bring them back');
+    a.href = '#';
+    a.addEventListener('click', (e) => { e.preventDefault(); window.todo.unhideAll(); });
+    h.append(a);
+  }
+  $('lead').value = String(s.leadMin || 30);
+}
+
+function colPicker(src, tab) {
+  const grid = el('div', 'cols');
+  for (const [field, label] of FIELDS) {
+    const sel = el('select');
+    sel.append(new Option(field === 'date' || field === 'title' ? '(pick a column)' : '(none)', '-1'));
+    tab.headers.forEach((h, i) => sel.append(new Option(h, String(i))));
+    sel.value = String(tab.cols[field]);
+    sel.addEventListener('change', () => {
+      const cols = { ...tab.cols, [field]: +sel.value };
+      window.todo.setCols(src.id, tab.name, cols);
+    });
+    grid.append(el('span', '', label), sel);
+  }
+  return grid;
+}
+
+// keep open column pickers open while the list refreshes
+const openTabs = new Set();
+function renderSources(s) {
+  const box = $('sources');
+  box.textContent = '';
+  if (!s.sources.length) { box.append(el('p', 'hint', 'No links yet.')); return; }
+  for (const src of s.sources) {
+    const card = el('div', 'src-card');
+    const top = el('div', 'src-top');
+    top.append(el('span', '', KIND[src.kind] || '🔗'), el('span', 'name', src.name));
+    const rm = el('button', 'rm', 'Remove');
+    rm.addEventListener('click', () => window.todo.remove(src.id));
+    top.append(rm);
+    card.append(top);
+    const st = src.error ? el('div', 'status err', '⚠ ' + src.error)
+      : src.loading ? el('div', 'status', 'Reading…')
+      : el('div', 'status ok', '✓ ' + src.count + (src.count === 1 ? ' thing' : ' things') + ' for today and tomorrow' + (src.kind === 'file' ? ' · ' + src.where : ''));
+    card.append(st);
+    if (src.kind !== 'calendar') {
+      for (const tab of src.tabs) {
+        const t = el('details', 'tab');
+        const id = src.id + '|' + tab.name;
+        t.open = openTabs.has(id) || (!tab.sure && !tab.chosen) || tab.cols.date < 0;
+        t.addEventListener('toggle', () => { t.open ? openTabs.add(id) : openTabs.delete(id); });
+        const sum = el('summary');
+        sum.append(el('span', 'tname', 'Tab "' + tab.name + '"'));
+        const used = tab.cols.date >= 0 && tab.cols.title >= 0
+          ? ': dates from "' + tab.headers[tab.cols.date] + '", names from "' + tab.headers[tab.cols.title] + '"'
+          : ': no dates found';
+        sum.append(document.createTextNode(used + ' '));
+        if (tab.cols.date >= 0 && !tab.sure && !tab.chosen) sum.append(el('span', 'warn', 'Is this right?'));
+        t.append(sum, colPicker(src, tab));
+        if (tab.chosen) {
+          const reset = el('a', '', 'Let the pet guess again');
+          reset.href = '#';
+          reset.addEventListener('click', (e) => { e.preventDefault(); window.todo.setCols(src.id, tab.name, null); });
+          t.append(reset);
+        }
+        card.append(t);
+      }
+    }
+    box.append(card);
+  }
+}
+
+function render(s) { if (!s) return; renderLists(s); renderSources(s); }
+
+function say(text, ok) { const m = $('msg'); m.textContent = text || ''; m.className = 'msg ' + (ok ? 'ok' : 'err'); }
+
+async function busy(btn, fn) {
+  btn.disabled = true;
+  say('Reading…', true);
+  try { const r = await fn(); if (r) say(r.message, r.ok); else say(''); return r; } finally { btn.disabled = false; }
+}
+
+$('add-link').addEventListener('click', () => {
+  const text = $('link').value.trim();
+  if (!text) return say('Paste a link first.', false);
+  busy($('add-link'), () => window.todo.addLink(text)).then((r) => { if (r && r.ok) $('link').value = ''; });
+});
+$('link').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('add-link').click(); });
+$('add-file').addEventListener('click', () => busy($('add-file'), () => window.todo.addFile()));
+$('lead').addEventListener('change', () => window.todo.setLead(+$('lead').value));
+$('help-sheets').addEventListener('click', (e) => { e.preventDefault(); window.todo.help('sheets'); });
+$('help-cal').addEventListener('click', (e) => { e.preventDefault(); window.todo.help('calendar'); });
+
+window.todo.onUpdate(render);
+window.todo.get().then(render);
+// the day changes at midnight, and "past" times change every minute
+setInterval(() => window.todo.get().then(render), 60 * 1000);

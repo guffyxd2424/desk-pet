@@ -501,7 +501,7 @@ window.addEventListener('mouseleave', () => { if (over) { over = false; window.p
 // left button: a quick click boops / dismisses; press and move to pick the pet up and drag it anywhere
 let press = null;     // { x, y, dragging }
 function petClick() {
-  window.pet && window.pet.clicked && window.pet.clicked();
+  window.pet && window.pet.clicked && window.pet.clicked(state);
   boopUntil = performance.now() + 600;
   lastActivity = performance.now();
   if (state === 'sleeping') setState('idle', { text: isNight() ? 'Five more minutes…' : 'Oh! I am awake', ttl: 2500, source: 'user' });

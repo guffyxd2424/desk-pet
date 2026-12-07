@@ -19,7 +19,9 @@ function normalizeUrl(s) {
 }
 
 // every timed event that starts between `from` and `to` (Dates), as { key, title, start, location }
-function upcomingEvents(icsText, from, to) {
+// with allDay: true, all-day events are included too, once for each day they cover, as
+// { key, title, start: null, date: 'YYYY-MM-DD', allDay: true }
+function upcomingEvents(icsText, from, to, { allDay = false } = {}) {
   const root = new ICAL.Component(ICAL.parse(icsText));
   for (const tz of root.getAllSubcomponents('vtimezone')) {
     try { ICAL.TimezoneService.register(tz); } catch {}
@@ -42,17 +44,29 @@ function upcomingEvents(icsText, from, to) {
 
   const declined = (comp) => owner.includes('@') && comp.getAllProperties('attendee').some((a) =>
     String(a.getFirstValue()).toLowerCase() === 'mailto:' + owner && String(a.getParameter('partstat')).toUpperCase() === 'DECLINED');
-  const skip = (comp, start) => !start || start.isDate || String(comp.getFirstPropertyValue('status')).toUpperCase() === 'CANCELLED' || declined(comp);
+  const skip = (comp, start) => !start || (start.isDate && !allDay) || String(comp.getFirstPropertyValue('status')).toUpperCase() === 'CANCELLED' || declined(comp);
 
   const out = [];
-  const add = (ev, start) => {
+  const pad = (n) => String(n).padStart(2, '0');
+  const add = (ev, start, end) => {
+    if (start.isDate) {
+      // all-day: one item per day it covers (the end date is exclusive)
+      const first = new Date(start.year, start.month - 1, start.day);
+      const last = end && end.isDate ? new Date(end.year, end.month - 1, end.day - 1) : first;
+      for (let d = new Date(first), n = 0; d <= last && n < 60; d.setDate(d.getDate() + 1), n++) {
+        if (d < new Date(from.getFullYear(), from.getMonth(), from.getDate()) || d > to) continue;
+        const date = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        out.push({ key: ev.uid + '@' + date, title: ev.summary || '(No title)', start: null, date, allDay: true, location: ev.location || '' });
+      }
+      return;
+    }
     const at = start.toJSDate();
     if (at < from || at > to) return;
     out.push({ key: ev.uid + '@' + at.toISOString(), title: ev.summary || '(No title)', start: at, location: ev.location || '' });
   };
   for (const ev of masters.values()) {
     if (!ev.isRecurring()) {
-      if (!skip(ev.component, ev.startDate)) add(ev, ev.startDate);
+      if (!skip(ev.component, ev.startDate)) add(ev, ev.startDate, ev.endDate);
       continue;
     }
     const it = ev.iterator();
@@ -62,10 +76,10 @@ function upcomingEvents(icsText, from, to) {
       if (next.toJSDate() < from - 864e5) continue;
       const d = ev.getOccurrenceDetails(next);
       if (skip(d.item.component, d.startDate)) continue;
-      add(d.item, d.startDate);
+      add(d.item, d.startDate, d.endDate);
     }
   }
-  return out.sort((a, b) => a.start - b.start);
+  return out.sort((a, b) => (a.start || 0) - (b.start || 0));
 }
 
 class CalendarWatcher {

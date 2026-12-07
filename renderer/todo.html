@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>To-do list</title>
+<link rel="stylesheet" href="todo-common.css">
+<link rel="stylesheet" href="todo.css">
+</head>
+<body>
+  <main>
+    <h1 id="day">Today</h1>
+    <p class="hint" id="hint">Click a thing once to cross it out, and again to remove it. Crossed out things don't remind you.</p>
+    <div id="lists"></div>
+    <p class="hidden-note" id="hidden"></p>
+
+    <h2>Your links</h2>
+    <div id="sources"></div>
+
+    <div class="add">
+      <div class="row">
+        <input id="link" type="text" placeholder="Paste a Google Sheet, Excel (OneDrive) or calendar link" spellcheck="false">
+        <button id="add-link" class="primary">Add</button>
+      </div>
+      <div class="row">
+        <button id="add-file">Choose Excel file on this computer…</button>
+      </div>
+      <p class="msg" id="msg"></p>
+      <details>
+        <summary>How do I get the link?</summary>
+        <p><b>Google Sheets:</b> open the sheet, then <i>File › Share › Publish to web</i>. Leave it on <i>Entire document</i>, click <i>Publish</i>, and copy the link it shows. <a href="#" id="help-sheets">Open Google Sheets</a></p>
+        <p><b>Excel on this computer</b> (also files in your OneDrive folder): click <i>Choose Excel file</i>. I'll notice whenever it's saved.</p>
+        <p><b>Excel in OneDrive:</b> click <i>Share</i>, set it to <i>Anyone with the link can view</i>, then <i>Copy link</i>.</p>
+        <p><b>Google Calendar:</b> Settings › your calendar › <i>Secret address in iCal format</i>. <a href="#" id="help-cal">Open Calendar settings</a></p>
+        <p>Any columns work: I look for a date column (like Date, Due or When) and a name column (like Task, Event or Work). An optional Time column, a Done or Status column (rows marked done are skipped) and a Repeat column (daily, weekdays, weekly, monthly, yearly) are used too. A date like "Monday" repeats every week.</p>
+      </details>
+      <label class="lead">Remind me before things with a time:
+        <select id="lead"><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option></select>
+      </label>
+    </div>
+  </main>
+  <script src="todo.js"></script>
+</body>
+</html>
