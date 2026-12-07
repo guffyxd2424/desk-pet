@@ -71,7 +71,7 @@ const SECTIONS = [
         run: () => send({ type: 'notify', app: 'Phone', title: 'Mom', body: 'Dinner at 7?' }) },
       { icon: '📅', name: 'A calendar event is coming up', when: '30 minutes before a timed Google Calendar event (or 10, 15 or 60, your choice).',
         does: 'Holds up its phone with the event, time and place. It stays up for 5 minutes or until you click the pet.',
-        on: RIGHT_CLICK + ' → Google Calendar reminders → Connect (paste calendar link).',
+        on: RIGHT_CLICK + ' → To-do list… and paste your calendar\'s link.',
         run: () => send({ type: 'notify', app: '📅 In 30 min', title: 'Team standup', body: 'at 10:00 AM · Room 4', ttl: 20000 }) },
     ],
   },
