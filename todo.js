@@ -191,7 +191,8 @@ class TodoHub {
   snapshot(now = new Date()) {
     const todayKey = S.dayKey(now), tomorrowKey = S.dayKey(addDays(now, 1));
     const all = this.items(now);
-    const sort = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || ((a.start ? +a.start : 0) - (b.start ? +b.start : 0)) || a.title.localeCompare(b.title);
+    // by day; within a day, things with a time come first (earliest first), then the all-day ones
+    const sort = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || ((a.start ? 0 : 1) - (b.start ? 0 : 1)) || ((a.start ? +a.start : 0) - (b.start ? +b.start : 0)) || a.title.localeCompare(b.title);
     const plain = (it) => ({ ...it, start: it.start ? +it.start : null, past: !!(it.start && it.start < now) });
     const visible = all.filter((it) => it.mark !== 'hidden');
     const pick = (f) => visible.filter(f).sort(sort).map(plain);

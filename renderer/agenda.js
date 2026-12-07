@@ -20,7 +20,9 @@ function render(s) {
   if (!s) return;
   const now = new Date(s.now);
   $('head').textContent = 'Today · ' + now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-  const open = [...s.overdue.filter((it) => !it.mark), ...s.today.filter((it) => !it.mark)];
+  // things with a time first, then today's all-day things, then overdue ones
+  const todayOpen = s.today.filter((it) => !it.mark);
+  const open = [...todayOpen.filter((it) => it.start), ...todayOpen.filter((it) => !it.start), ...s.overdue.filter((it) => !it.mark)];
   const isEvent = (it) => (it.sources || []).some((x) => x.kind === 'calendar');
   const events = open.filter((it) => !it.overdue && isEvent(it)).length;
   const tasks = open.filter((it) => !it.overdue && !isEvent(it)).length;

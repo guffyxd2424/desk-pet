@@ -71,7 +71,7 @@ function renderLists(s) {
     if (s.overdue.length) box.append(section('Overdue', s.overdue, (it) => [shortDate(it.date).replace(/,.*$/, ''), 'overdue'], 'overdue'));
     box.append(section('Today', s.today, (it) => [it.start ? clock(it.start) : 'All day'], 'today', 'Nothing on for today'));
     box.append(section('Tomorrow', s.tomorrow, (it) => [it.start ? clock(it.start) : 'All day'], 'tomorrow', 'Nothing on for tomorrow'));
-    const wk = (it) => { const [y, m, d] = it.date.split('-').map(Number); const day = new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', day: 'numeric' }); return [it.start ? day + ' ' + clock(it.start) : day]; };
+    const wk = (it) => { const [y, m, d] = it.date.split('-').map(Number); const day = new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short' }) + ' ' + d; return [it.start ? day + ' ' + clock(it.start) : day]; };
     box.append(section('This week', s.week || [], wk, 'week', 'Nothing else this week'));
   }
   const h = $('hidden');
@@ -107,16 +107,6 @@ const openTabs = new Set();
 function renderSources(s) {
   const box = $('sources');
   box.textContent = '';
-  if (!s.sources.some((x) => x.kind === 'calendar')) {
-    // calendar events join the same list, so make it easy to add one
-    const card = el('div', 'src-card cal-hint');
-    card.append(el('div', 'name', '📅 Add your Google Calendar too'),
-      el('div', 'status', 'Its events then show in the same list as your sheets, marked 📅. In Google Calendar: Settings › your calendar › Integrate calendar › copy "Secret address in iCal format", then paste it below.'));
-    const b = el('button', '', 'Open Google Calendar settings');
-    b.addEventListener('click', () => window.todo.help('calendar'));
-    card.append(b);
-    box.append(card);
-  }
   if (!s.sources.length) { box.append(el('p', 'hint', 'No links yet.')); return; }
   for (const src of s.sources) {
     const card = el('div', 'src-card');
