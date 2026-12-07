@@ -48,22 +48,15 @@ Installed pets keep themselves up to date.
 
 Uninstall from Settings → Apps → Desk Pet. (Do "Remove Claude Code hooks" first if you connected it.)
 
-## Google Calendar reminders
-1. Open [Google Calendar settings](https://calendar.google.com/calendar/u/0/r/settings) (or right-click the pet → **Google Calendar reminders → Find my calendar link**).
-2. On the left, under **Settings for my calendars**, click your calendar, scroll to **Integrate calendar** and copy the **Secret address in iCal format**.
-3. Right-click the pet → **Google Calendar reminders → Connect (paste calendar link)**.
-
-The pet checks the calendar every 5 minutes and tells you 30 minutes before each timed event (change it to 10, 15 or 60 under **Remind me**). Recurring events count; cancelled and declined events are skipped. All-day events show up on the to-do list (below) instead of the 30-minute reminder. Add more calendars the same way. The link is kept only in the pet's settings file on your computer. Google Tasks don't appear in the calendar link, so only events get reminders.
-
 ## To-do list from Google Sheets, Excel and Google Calendar
 Your pet shows what's on **today** (and what's coming **tomorrow**) from any sheet you link, plus your Google Calendar.
 
-1. Right-click the pet → **To-do list, Google Sheets and Excel…**
+1. Right-click the pet → **To-do list…**
 2. Add your links:
    - **Google Sheet:** in Google Sheets pick *File › Share › Publish to web*, keep *Entire document*, click *Publish* and paste that link. Every tab is read.
    - **Excel file on your computer** (also files in your OneDrive folder): click *Choose Excel file*. The pet re-reads it whenever you save.
    - **Excel in OneDrive:** *Share* → *Anyone with the link can view* → *Copy link*, and paste it.
-   - **Google Calendar:** paste the calendar's *Secret address in iCal format*.
+   - **Google Calendar:** in Google Calendar go to *Settings › Settings for my calendars › Integrate calendar* and paste the *Secret address in iCal format*. Timed events remind you 30 minutes before (10, 15 or 60 in the window); cancelled and declined events are skipped. The link is kept only in the pet's settings file on your computer.
 3. Any columns work. The pet looks for a date column and a name column, and also uses a Time, a Done/Status and a Repeat column if there is one. If it isn't sure, it asks "Is this right?" in the window so you can pick the columns.
 
 Everything is combined into one list: calendar events (📅) and tasks from your sheets and Excel files sit together under Overdue, Today, Tomorrow and This week, with a one-line summary of your day at the top. If the same thing is in your calendar and a sheet (same day, same name), it shows once with both sources.

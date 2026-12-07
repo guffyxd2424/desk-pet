@@ -403,34 +403,6 @@ function setColumns(id, tab, cols) {
   broadcastTodo();
 }
 
-async function connectCalendarFromClipboard() {
-  const text = clipboard.readText();
-  if (!normalizeUrl(text)) {
-    send({ type: 'state', state: 'asking', text: 'Copy your calendar\'s "Secret address in iCal format" first, then pick Paste again', ttl: 9000 });
-    return;
-  }
-  send({ type: 'state', state: 'reading', text: 'Checking that link…' });
-  const r = await addLink(text);
-  send({ type: 'state', state: r.ok ? 'done' : 'oops', text: short(r.message, 90), ttl: 7000 });
-}
-
-function calendarMenu() {
-  const n = settings.calendarUrls.length;
-  const snap = todo && todo.snapshot();
-  const cal = snap ? snap.sources.filter((s) => s.kind === 'calendar') : [];
-  const next = snap && [...snap.today, ...snap.tomorrow].find((it) => it.source === 'Calendar' && it.start && it.start > Date.now());
-  const lead = (m) => ({ label: m + ' minutes before', type: 'radio', checked: settings.calendarLeadMin === m, click: () => { settings.calendarLeadMin = m; saveSettings(); broadcastTodo(); } });
-  return [
-    { label: n ? n + (n === 1 ? ' calendar' : ' calendars') + ' connected' + (cal.some((s) => s.error) ? ' (can\'t reach it right now)' : ' ✓') : 'Not connected', enabled: false },
-    ...(next ? [{ label: 'Next: ' + short(next.title, 40) + ' at ' + clockTime(new Date(next.start)), enabled: false }] : []),
-    { type: 'separator' },
-    { label: 'Find my calendar link (opens Google Calendar settings)', click: () => shell.openExternal(GCAL_HELP) },
-    { label: n ? 'Add another calendar (paste link)' : 'Connect (paste calendar link)', click: connectCalendarFromClipboard },
-    { label: 'Remind me', submenu: [lead(10), lead(15), lead(30), lead(60)] },
-    { label: 'Disconnect calendars', enabled: n > 0, click: () => { settings.calendarUrls.forEach((u) => todo && todo.cache.delete('cal:' + u)); settings.calendarUrls = []; saveSettings(); broadcastTodo(); send({ type: 'state', state: 'idle', text: 'Calendar disconnected', ttl: 3000 }); } },
-  ];
-}
-
 // ---------- today's list: a little card above the pet ----------
 const AGENDA_W = 270;
 let agendaWin = null;
@@ -607,7 +579,7 @@ function buildMenu() {
         mi.checked ? startWatcher() : stopWatcher();
       } },
     { label: 'Show today\'s to-do list', enabled: !!(todo && todo.sources().length), click: () => showAgenda() },
-    { label: 'To-do list, Google Sheets and Excel…', click: openTodoWindow },
+    { label: 'To-do list…', click: openTodoWindow },
     { label: 'Refresh to-do list now', enabled: !!(todo && todo.sources().length), click: async () => {
         send({ type: 'state', state: 'reading', text: 'Reading your sheets…' });
         await todo.refreshNow();
@@ -615,7 +587,6 @@ function buildMenu() {
         send({ type: 'state', state: 'done', text: 'Up to date! ' + (s.today.length + s.overdue.length) + ' for today', ttl: 3500 });
         showAgenda();
       } },
-    { label: 'Google Calendar reminders', submenu: calendarMenu() },
     { label: 'Pet settings', submenu: [
         { label: 'Character', submenu: CHARACTERS.map(([id, label]) => ({ label, type: 'radio', checked: settings.character === id, click: () => { settings.character = id; saveSettings(); send({ type: 'character', id }); send({ type: 'state', state: 'done', text: 'Hi, I\'m your ' + label.toLowerCase() + '!', ttl: 3000 }); } })) },
         { label: 'Sound', submenu: [
