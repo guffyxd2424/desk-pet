@@ -144,7 +144,7 @@ function setState(next, { text, ttl, alert, then, source: src, sticky: stick } =
   if (sticky) revertTimer = setTimeout(revertToBase, 20 * 60 * 1000);
 }
 
-function notify({ app, title, body }) {
+function notify({ app, title, body, ttl }) {
   if (state !== 'notify') resumeState = { state, source, sticky, text: bubble.classList.contains('hidden') ? '' : bubbleText.textContent, alert: bubble.classList.contains('alert') };
   clearTimeout(revertTimer);
   state = 'notify';
@@ -158,7 +158,7 @@ function notify({ app, title, body }) {
     if (r.state === 'done' && r.sticky) return setState('done', { text: r.text, sticky: true, quiet: true });
     if (['notify', 'done', 'oops'].includes(r.state) || r.source === 'user') return revertToBase();
     setState(r.state, { text: r.text, alert: r.alert });
-  }, 8000);
+  }, ttl || 8000);
 }
 
 const CLAUDE_PLACES = ['Claude', 'terminal', 'coding'];

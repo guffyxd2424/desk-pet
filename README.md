@@ -18,6 +18,7 @@ Pick from 8 characters: red panda, duck, crab, turtle, rabbit, otter, whale and 
 | something failed              | gets a sweat drop and covers its cheeks                       |
 | Claude is done                | cheers with sparkles and a green "Claude is done! ✓" bubble that waits until you click the pet or switch back to Claude |
 | a notification arrives        | holds up a phone with the app, sender and message             |
+| a calendar event is 30 min away | holds up its phone with the event, time and place (stays up for 5 minutes or until you click) |
 | it's 10 PM – 6 AM             | wears a nightcap, droopy eyes, yawns, naps sooner             |
 | nothing happens for a while   | small fidgets (wave, stretch, hop), then naps                 |
 
@@ -42,6 +43,13 @@ Installed pets keep themselves up to date.
 4. Optional: right-click → **Start with Windows**.
 
 Uninstall from Settings → Apps → Desk Pet. (Do "Remove Claude Code hooks" first if you connected it.)
+
+## Google Calendar reminders
+1. Open [Google Calendar settings](https://calendar.google.com/calendar/u/0/r/settings) (or right-click the pet → **Google Calendar reminders → Find my calendar link**).
+2. On the left, under **Settings for my calendars**, click your calendar, scroll to **Integrate calendar** and copy the **Secret address in iCal format**.
+3. Right-click the pet → **Google Calendar reminders → Connect (paste calendar link)**.
+
+The pet checks the calendar every 5 minutes and tells you 30 minutes before each timed event (change it to 10, 15 or 60 under **Remind me**). Recurring events count; all-day, cancelled and declined events are skipped. Add more calendars the same way. The link is kept only in the pet's settings file on your computer. Google Tasks don't appear in the calendar link, so only events get reminders.
 
 ## How it works
 - **Claude Code**: "Connect" adds small hooks to `%USERPROFILE%\.claude\settings.json` (a backup is saved as `settings.json.before-redpanda.bak`). Each hook sends the event to the pet on `127.0.0.1:47823`, your own computer only.
