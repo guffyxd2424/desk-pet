@@ -30,7 +30,7 @@ section{padding:80px 24px;max-width:1120px;margin:0 auto}
 .cta{display:flex;flex-wrap:wrap;align-items:center;gap:18px;margin-top:28px}
 .cta-note{color:var(--soft);font-size:.95rem}
 .hero-art{position:relative;display:grid;place-items:center}
-.hero-art img{width:min(100%,460px);aspect-ratio:1;object-fit:cover;object-position:center 70%;border-radius:50%;position:relative;z-index:1;animation:bob 3.2s ease-in-out infinite}
+.hero-art img{width:min(100%,460px);aspect-ratio:1;object-fit:cover;border-radius:50%;background:var(--sky);position:relative;z-index:1;animation:bob 3.2s ease-in-out infinite}
 .bubble{position:absolute;z-index:2;top:10%;right:6%;background:#e5f6df;color:#2f6b2a;font-weight:800;padding:10px 18px;border-radius:18px;box-shadow:0 4px 14px rgba(0,0,0,.08);animation:pop 3.2s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-12px) rotate(-2deg)}}
 @keyframes pop{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
@@ -44,7 +44,7 @@ section{padding:80px 24px;max-width:1120px;margin:0 auto}
 .moods li{display:flex;gap:12px;align-items:center;font-weight:800}
 .moods span{font-size:1.5rem}
 .pets{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
-.pets img{background:var(--sky)}
+.pets img{background:var(--sky);aspect-ratio:1;width:100%}
 .pets figcaption{text-align:center;padding:12px;font:600 1.1rem Fredoka,sans-serif}
 .extras{display:grid;grid-template-columns:1.3fr .7fr;gap:48px;align-items:start;margin-top:40px}
 .extra-list{display:grid;grid-template-columns:1fr 1fr;gap:28px}
@@ -57,7 +57,7 @@ section{padding:80px 24px;max-width:1120px;margin:0 auto}
 .step p{margin:0;color:var(--soft)}
 .num{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--accent);color:#fff;font:600 1.3rem Fredoka,sans-serif;margin-bottom:14px}
 .download{text-align:center}
-.download img{margin:0 auto 10px;aspect-ratio:1;object-fit:cover;border-radius:50%;animation:bob 3.6s ease-in-out infinite}
+.download img{margin:0 auto 10px;aspect-ratio:1;object-fit:cover;border-radius:50%;background:var(--sky);animation:bob 3.6s ease-in-out infinite}
 .dl-buttons{display:flex;flex-wrap:wrap;justify-content:center;gap:18px}
 .small-note{color:var(--soft);font-size:.9rem;margin-top:28px}
 #faq{max-width:760px}
@@ -79,3 +79,4 @@ footer{display:flex;justify-content:center;align-items:center;gap:10px;padding:4
   .nav nav a:not(.btn){display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto}}
+section{scroll-margin-top:70px}
