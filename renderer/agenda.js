@@ -1,4 +1,27 @@
 // the "today" card that pops up above the pet: up to 4 things, then "and N more"
+
+// in the "How your pet reacts" guide the card is shown with made-up sample things
+if (!window.todo && new URLSearchParams(location.search).has('demo')) {
+  const at = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.getTime(); };
+  const cal = [{ kind: 'calendar' }], sheet = [{ kind: 'sheet' }];
+  const sample = {
+    now: Date.now(),
+    today: [
+      { title: 'Team standup', start: at(10, 0), sources: cal },
+      { title: 'Send the invoice', start: at(14, 30), sources: sheet },
+      { title: 'Water the plants', sources: sheet },
+      { title: 'Call the bank', sources: sheet },
+    ],
+    overdue: [{ title: 'Pay the electricity bill', overdue: true, sources: sheet }],
+    tomorrow: [{ title: 'Dentist', sources: cal }],
+    week: [{ title: 'Gym' }, { title: 'Book club' }],
+  };
+  const tell = (msg) => window.parent.postMessage(msg, '*');
+  window.todo = {
+    get: () => Promise.resolve(sample), onUpdate: () => {}, open: () => {}, hover: () => {},
+    close: () => tell({ type: 'agenda-close' }), size: (h) => tell({ type: 'agenda-size', h }),
+  };
+}
 const MAX = 4;
 const $ = (id) => document.getElementById(id);
 const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
