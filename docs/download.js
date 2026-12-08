@@ -2,12 +2,9 @@
 // If GitHub can't be reached, the buttons keep linking to the Releases page.
 (function () {
   var REPO = 'guffyxd2424/desk-pet';
-  var isMac = /Mac/.test(navigator.platform || navigator.userAgent);
   function set(key, fn) {
     document.querySelectorAll('[data-dl="' + key + '"]').forEach(fn);
   }
-  if (isMac) set('primary', function (a) { a.textContent = 'Download for Mac'; });
-  else if (/Win/.test(navigator.platform || navigator.userAgent)) set('primary', function (a) { a.textContent = 'Download for Windows'; });
 
   fetch('https://api.github.com/repos/' + REPO + '/releases/latest')
     .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
@@ -21,9 +18,6 @@
       Object.keys(urls).forEach(function (k) { set(k, function (a) { a.href = urls[k]; }); });
       var version = (rel.tag_name || '').replace(/^v/, '');
       if (version) set('version', function (p) { p.textContent = 'Version ' + version + '. Installed pets keep themselves up to date.'; });
-      // On Windows the hero button downloads directly; Macs pick their chip below.
-      if (!isMac && urls.win) set('primary', function (a) { a.href = urls.win; });
-      else set('primary', function (a) { a.href = '#download'; });
     })
     .catch(function () {});
 })();
