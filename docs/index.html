@@ -134,6 +134,20 @@
 
 </main>
 
+<dialog id="pw" class="pw">
+  <form id="pw-form" method="dialog">
+    <img src="img/hero.png" alt="" width="96" height="96">
+    <h3>Enter the password</h3>
+    <p>You need a password to download Desk Pet.</p>
+    <input id="pw-input" type="password" autocomplete="off" placeholder="Password" aria-label="Password" required>
+    <p id="pw-error" class="pw-error" hidden>That's not it. Try again.</p>
+    <div class="pw-actions">
+      <button type="button" id="pw-cancel" class="btn alt">Cancel</button>
+      <button type="submit" class="btn">Download</button>
+    </div>
+  </form>
+</dialog>
+
 <footer>
   <img src="img/icon.png" alt="" width="24" height="24"> Desk Pet
 </footer>
