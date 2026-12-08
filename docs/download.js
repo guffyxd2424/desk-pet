@@ -21,3 +21,19 @@
     })
     .catch(function () {});
 })();
+
+// Demo reel: starts muted and looping; tap the video or the button for sound.
+(function () {
+  var v = document.getElementById('reel'), b = document.getElementById('reel-sound');
+  if (!v || !b) return;
+  function toggle() {
+    v.muted = !v.muted;
+    if (!v.muted) { v.play(); }
+    b.textContent = v.muted ? '🔇 Tap for sound' : '🔊 Sound on';
+    b.setAttribute('aria-pressed', String(!v.muted));
+  }
+  b.addEventListener('click', toggle);
+  v.addEventListener('click', toggle);
+  // Respect reduced motion: don't autoplay, show the poster until tapped.
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); v.pause(); }
+})();
