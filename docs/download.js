@@ -42,12 +42,12 @@
 // casual visitors: the files are still public on the GitHub Releases page.
 (function () {
   var HASH = 'c3d35d7d0ba57dc597198ff8d299ffafa18be0de2af0e488c774eda090ba3be0'; // sha256('deskpet:' + password)
-  var KEY = 'deskpet-unlocked';
   var dlg = document.getElementById('pw'), form = document.getElementById('pw-form');
   var input = document.getElementById('pw-input'), err = document.getElementById('pw-error');
   if (!dlg || !dlg.showModal) return;
   var pending = null;
-  function unlocked() { try { return localStorage.getItem(KEY) === HASH; } catch (e) { return false; } }
+  // The password is asked for on every download; nothing is remembered.
+  try { localStorage.removeItem('deskpet-unlocked'); } catch (e) {}
   function sha256(s) {
     return crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)).then(function (b) {
       return Array.from(new Uint8Array(b)).map(function (x) { return x.toString(16).padStart(2, '0'); }).join('');
@@ -55,7 +55,6 @@
   }
   document.querySelectorAll('[data-dl="win"],[data-dl="mac-arm"],[data-dl="mac-x64"]').forEach(function (a) {
     a.addEventListener('click', function (e) {
-      if (unlocked()) return;
       e.preventDefault();
       pending = a;
       input.value = ''; err.hidden = true;
@@ -71,7 +70,6 @@
         dlg.classList.remove('shake'); void dlg.offsetWidth; dlg.classList.add('shake');
         return;
       }
-      try { localStorage.setItem(KEY, HASH); } catch (e2) {}
       dlg.close();
       if (pending) location.href = pending.href;
     });
