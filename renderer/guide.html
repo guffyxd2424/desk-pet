@@ -10,6 +10,7 @@
   <aside class="stage">
     <div class="desk">
       <iframe id="pet" title="Your pet" tabindex="-1"></iframe>
+      <iframe id="agenda" title="Today's card" tabindex="-1" class="hidden"></iframe>
     </div>
     <p class="hint">Click the pet to boop it. Press and move to pick it up.</p>
     <div class="controls">
@@ -17,6 +18,9 @@
         <select id="char"></select>
       </label>
       <label class="check"><input type="checkbox" id="sound"> Sound</label>
+      <label>Sound pack
+        <select id="pack"></select>
+      </label>
       <label class="check"><input type="checkbox" id="night"> Night time</label>
       <button id="reset" class="ghost">Calm down</button>
     </div>

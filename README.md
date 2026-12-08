@@ -18,11 +18,14 @@ Right-click → **Pet settings → Sound** to pick a sound (Chimes, Cute squeaks
 | Claude is writing / generating| types on a little laptop                                      |
 | Claude is reading / searching | peers through a magnifying glass                              |
 | Claude runs commands          | wears a hard hat and taps a hammer                            |
-| Claude needs your answer      | waves, bounces, shows "!" and plays a chime                   |
+| Claude needs your answer      | waves, bounces, shows "!" and plays your sound               |
 | something failed              | gets a sweat drop and covers its cheeks                       |
 | Claude is done                | cheers with sparkles and a green "Claude is done! ✓" bubble that waits until you click the pet or switch back to Claude |
 | a notification arrives        | holds up a phone with the app, sender and message             |
-| a calendar event is 30 min away | holds up its phone with the event, time and place (stays up for 5 minutes or until you click) |
+| a calendar event or timed to-do is 30 min away | holds up its phone with the thing, time and place (stays up for 5 minutes or until you click) |
+| a to-do with only a date is due | holds up its phone with 📌 Tomorrow (from 4 PM the day before) and 📌 Today (in the morning) |
+| your computer starts, or you click a calm pet | shows Today's card, a sticky note with today's things and what's tomorrow |
+| a new version is ready        | holds up its phone saying "Click me to update"                |
 | it's 10 PM – 6 AM             | wears a nightcap, droopy eyes, yawns, naps sooner             |
 | nothing happens for a while   | small fidgets (wave, stretch, hop), then naps                 |
 
@@ -71,7 +74,7 @@ What you'll see:
 - **Claude Code**: "Connect" adds small hooks to `%USERPROFILE%\.claude\settings.json` (a backup is saved as `settings.json.before-redpanda.bak`). Each hook sends the event to the pet on `127.0.0.1:47823`, your own computer only.
 - **Notifications**: the pet checks for new Windows notifications every couple of seconds by reading a copy of Windows' notification list (it never changes it). **Phone notifications** come through Windows' **Phone Link** app: pair your phone and turn on its notifications there.
 - **Work along with me**: the pet follows the app in front and whether you've typed or moved the mouse in the last 45 seconds. Claude's moments (needs your answer, done, oops) and notifications always take over first, and while Claude is busy its actions win. Nothing is recorded or sent anywhere. Turn it off in the right-click menu.
-- **Drag the pet anywhere**: press on it and move the mouse. It remembers where you put it. Right-click → Move to corner puts it back in a corner.
+- **Drag the pet anywhere**: press on it and move the mouse. It remembers where you put it. Right-click → **Pet settings → Move to corner** puts it back in a corner.
 - Click the pet to dismiss a bubble or boop it. Right-click for the menu: character, corner, size, sound, night mode, animation previews, quit.
 
 ## Send your own states

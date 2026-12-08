@@ -252,6 +252,7 @@ if (inGuide) {
     else if (msg.type === 'notify') notify(msg);
     else if (msg.type === 'muted') muted = msg.muted;
     else if (msg.type === 'sound') setSound(msg);
+    else if (msg.type === 'playSound') playSound(msg.moment, msg.pack);
     else if (msg.type === 'character') useCharacter(msg.id);
     else if (msg.type === 'forceNight') { forceNight = !!msg.on; nextYawn = performance.now() + 800; }
     else if (msg.type === 'activity') onActivity(msg.mode, msg.label);

@@ -22,11 +22,13 @@ body {
   border-right: 2px solid var(--edge); background: var(--bg);
 }
 .desk {
-  width: 300px; height: 360px; border-radius: 28px; overflow: hidden;
+  position: relative; width: 300px; height: 360px; border-radius: 28px; overflow: hidden;
   background: radial-gradient(ellipse 70% 18% at 50% 92%, rgba(120, 70, 40, .16), transparent 70%), var(--desk);
   box-shadow: 0 4px 0 var(--edge), 0 10px 24px rgba(70, 30, 10, .12);
 }
 .desk iframe { width: 300px; height: 360px; border: 0; display: block; background: transparent; }
+.desk #agenda { position: absolute; left: 15px; top: 4px; width: 270px; height: 200px; transition: opacity .25s, transform .25s cubic-bezier(.3, 1.6, .5, 1); }
+.desk #agenda.hidden { opacity: 0; transform: translateY(10px) scale(.9); pointer-events: none; }
 .hint { color: var(--soft); font-size: 12.5px; text-align: center; margin: 12px 0 14px; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px 14px; justify-content: center; align-items: center; }
 .controls label { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
