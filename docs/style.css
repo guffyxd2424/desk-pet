@@ -89,3 +89,15 @@ section{scroll-margin-top:70px}
 .reel-sound:hover{background:rgba(59,42,32,.92)}
 @media (max-width:900px){.watch{gap:28px}.reel{width:min(300px,42vw)}}
 @media (max-width:560px){.watch{grid-template-columns:1fr;justify-items:center;text-align:center}.watch h2,.watch .section-lead{text-align:center;margin:0 auto 12px}.reel{width:min(360px,80vw)}}
+
+.pw{border:0;border-radius:24px;padding:32px 28px;width:min(380px,90vw);text-align:center;box-shadow:0 24px 60px rgba(60,40,20,.3);background:var(--bg);color:var(--ink)}
+.pw::backdrop{background:rgba(59,42,32,.45);backdrop-filter:blur(3px)}
+.pw img{margin:0 auto 8px;border-radius:50%}
+.pw p{color:var(--soft);margin:0 0 16px}
+.pw input{width:100%;font:400 1.05rem Nunito,sans-serif;padding:12px 16px;border:2px solid #ecd9c3;border-radius:14px;background:#fff;color:var(--ink);outline:none}
+.pw input:focus{border-color:var(--accent)}
+.pw .pw-error{color:#c0392b;font-weight:800;margin:10px 0 0}
+.pw-actions{display:flex;gap:12px;justify-content:center;margin-top:22px}
+.pw-actions .btn{padding:10px 22px;border:0;font:800 1rem Nunito,sans-serif;cursor:pointer}
+.pw.shake{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
