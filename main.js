@@ -128,6 +128,8 @@ function createWindow() {
     width: WIN_W, height: WIN_H,
     transparent: true, frame: false, resizable: false, movable: false,
     skipTaskbar: true, alwaysOnTop: true, hasShadow: false, focusable: false,
+    // Mac: let the first click on the (never active) pet window reach the page
+    acceptFirstMouse: true,
     backgroundColor: '#00000000',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
   });
@@ -148,7 +150,11 @@ function send(msg) {
 ipcMain.on('mouse-over-pet', (_e, over) => {
   if (win) win.setIgnoreMouseEvents(!over, { forward: true });
 });
-ipcMain.on('show-menu', () => { if (tray) tray.popUpContextMenu(buildMenu()); });
+ipcMain.on('show-menu', () => {
+  // Mac: the tray's menu only opens up in the menu bar, so pop the menu up right where the pointer is
+  if (IS_MAC) { if (win && !win.isDestroyed()) buildMenu().popup({ window: win }); }
+  else if (tray) tray.popUpContextMenu(buildMenu());
+});
 ipcMain.on('pet-clicked', (_e, petState) => {
   // clicking the pet while the "update ready" bubble is up installs it
   if (updater && updater.ready && Date.now() - updateOfferedAt < 9000) return updater.install();

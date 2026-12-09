@@ -36,7 +36,7 @@ const userMode = (mode, label) => () => {
   send({ type: 'activity', mode, label });
   later(7000, () => send({ type: 'activity', mode: 'off', label: '' }));
 };
-const RIGHT_CLICK = IS_MAC ? 'Click the menu bar icon (or right-click the pet)' : 'Right-click the pet';
+const RIGHT_CLICK = IS_MAC ? 'Right-click or Control-click the pet (or click the menu bar icon)' : 'Right-click the pet';
 const CLAUDE_ON = RIGHT_CLICK + ' → Connect to Claude Code, then restart Claude Code.';
 const SETTINGS = RIGHT_CLICK + ' → Pet settings → ';
 const FOLLOW_ON = SETTINGS + 'Work along with me (on by default).';
