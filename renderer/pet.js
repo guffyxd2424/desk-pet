@@ -547,6 +547,13 @@ window.addEventListener('mousemove', (e) => {
 window.addEventListener('mouseleave', () => { if (over) { over = false; window.pet && window.pet.mouseOver(false); } });
 // left button: a quick click boops / dismisses; press and move to pick the pet up and drag it anywhere
 let press = null;     // { x, y, dragging }
+const IS_MAC_UA = /Mac/i.test(navigator.platform || navigator.userAgent);
+let menuOpenedAt = 0;
+function openMenu() {
+  if (performance.now() - menuOpenedAt < 600) return;   // pointerdown and contextmenu both fire for one click
+  menuOpenedAt = performance.now();
+  window.pet && window.pet.showMenu();
+}
 function petClick() {
   window.pet && window.pet.clicked && window.pet.clicked(state);
   boopUntil = performance.now() + 600;
@@ -557,7 +564,8 @@ function petClick() {
 }
 window.addEventListener('pointerdown', (e) => {
   if (!over) return;
-  if (e.button === 2) { window.pet && window.pet.showMenu(); return; }
+  // right button, or on a Mac a Control-click (two-finger click on a trackpad sends the right button)
+  if (e.button === 2 || (IS_MAC_UA && e.button === 0 && e.ctrlKey)) { openMenu(); return; }
   if (e.button !== 0) return;
   press = { x: e.screenX, y: e.screenY, dragging: false };
   try { document.body.setPointerCapture(e.pointerId); } catch {}
@@ -586,4 +594,8 @@ function endPress(e) {
 window.addEventListener('pointerup', endPress);
 window.addEventListener('pointercancel', endPress);
 window.addEventListener('blur', () => { if (press && press.dragging) endPress({ type: 'blur' }); });
-window.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  // backup for when the press itself never reached us (some Mac trackpad settings)
+  if (IS_MAC_UA && (over || hitTest(e.clientX, e.clientY))) openMenu();
+});

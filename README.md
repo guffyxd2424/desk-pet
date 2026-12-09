@@ -40,7 +40,7 @@ Installed pets keep themselves up to date.
 ## Install on Mac
 1. Unzip and drag **Desk Pet.app** into **Applications**.
 2. Open it. macOS will say it can't verify the developer. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** (older macOS: right-click the app → Open).
-3. The pet appears in the bottom-right corner; its menu is in the menu bar (and on right-click).
+3. The pet appears in the bottom-right corner; its menu opens when you right-click it (Control-click or a two-finger click on a trackpad), and from the menu bar icon.
 4. For notifications (including iPhone ones via iPhone Mirroring), right-click → **Allow notifications (Full Disk Access)…** and switch Desk Pet on.
 
 ## Install (Windows 10/11)
