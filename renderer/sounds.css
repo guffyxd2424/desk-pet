@@ -56,3 +56,9 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rg
 .play:hover { background: #fff; }
 .play:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 body.muted .volume, body.muted #packs { opacity: .55; }
+
+.switch.small { font-size: 16px; margin-top: 12px; }
+.switch.small span { width: 36px; height: 20px; flex: none; }
+.switch.small span::after { width: 14px; height: 14px; }
+.switch.small input:checked + span::after { left: 19px; }
+body.muted .switch.small { opacity: .5; }

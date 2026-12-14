@@ -38,7 +38,7 @@ let todo = null;
 let todoError = '';
 
 const settingsPath = () => path.join(app.getPath('userData'), 'pet-settings.json');
-let settings = { corner: 'bottom-right', watchNotifications: true, scale: 0.5, muted: false, soundPack: 'chimes', volume: 0.5, character: 'redpanda', sleepyAtNight: true, followMe: true, calendarUrls: [], calendarLeadMin: 30, todoSources: [], todoMarks: {}, todoReminded: {}, v: 2 };
+let settings = { corner: 'bottom-right', watchNotifications: true, scale: 0.5, muted: false, soundPack: 'chimes', volume: 0.5, doneSound: true, character: 'redpanda', sleepyAtNight: true, followMe: true, calendarUrls: [], calendarLeadMin: 30, todoSources: [], todoMarks: {}, todoReminded: {}, v: 2 };
 function loadSettings() {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
@@ -519,7 +519,7 @@ function openGuide() {
   });
   guideWin.setMenu(null);
   guideWin.loadFile(path.join(__dirname, 'renderer', 'guide.html'), {
-    query: { char: settings.character, muted: settings.muted ? '1' : '0', pack: settings.soundPack, volume: String(settings.volume), platform: process.platform },
+    query: { char: settings.character, muted: settings.muted ? '1' : '0', pack: settings.soundPack, volume: String(settings.volume), doneSound: settings.doneSound ? '1' : '0', platform: process.platform },
   });
   guideWin.once('ready-to-show', () => guideWin.show());
   guideWin.on('closed', () => { guideWin = null; });
@@ -530,10 +530,11 @@ function openGuide() {
 // ---------- Sound window: on/off, volume, sound pack ----------
 const SOUND_PACKS = [['chimes', 'Chimes'], ['squeaks', 'Cute squeaks'], ['retro', 'Retro 8-bit'], ['bells', 'Soft bells'], ['alien', 'Alien chatter']];
 let soundWin = null;
-function sendSound() { send({ type: 'sound', pack: settings.soundPack, volume: settings.volume }); }
+function sendSound() { send({ type: 'sound', pack: settings.soundPack, volume: settings.volume, doneSound: settings.doneSound }); }
 function setSoundSettings(patch) {
   if (typeof patch.muted === 'boolean') { settings.muted = patch.muted; send({ type: 'muted', muted: settings.muted }); }
   if (SOUND_PACKS.some(([id]) => id === patch.pack)) settings.soundPack = patch.pack;
+  if (typeof patch.doneSound === 'boolean') settings.doneSound = patch.doneSound;
   if (typeof patch.volume === 'number' && isFinite(patch.volume)) settings.volume = Math.round(Math.max(0, Math.min(1, patch.volume)) * 100) / 100;
   saveSettings();
   sendSound();
@@ -554,10 +555,10 @@ function openSoundWindow() {
   soundWin.webContents.on('will-navigate', (e) => e.preventDefault());
 }
 const fromSoundWin = (e) => soundWin && !soundWin.isDestroyed() && e.sender === soundWin.webContents;
-ipcMain.handle('sound:get', (e) => (fromSoundWin(e) ? { muted: settings.muted, pack: settings.soundPack, volume: settings.volume } : null));
+ipcMain.handle('sound:get', (e) => (fromSoundWin(e) ? { muted: settings.muted, pack: settings.soundPack, volume: settings.volume, doneSound: settings.doneSound } : null));
 ipcMain.on('sound:set', (e, patch) => { if (fromSoundWin(e) && patch && typeof patch === 'object') setSoundSettings(patch); });
 ipcMain.on('sound:preview', (e, pack, moment) => {
-  if (!fromSoundWin(e) || !SOUND_PACKS.some(([id]) => id === pack) || !['asking', 'oops', 'notify'].includes(moment)) return;
+  if (!fromSoundWin(e) || !SOUND_PACKS.some(([id]) => id === pack) || !['asking', 'oops', 'notify', 'done'].includes(moment)) return;
   send({ type: 'playSound', pack, moment });
 });
 
@@ -597,6 +598,7 @@ function buildMenu() {
         { label: 'Character', submenu: CHARACTERS.map(([id, label]) => ({ label, type: 'radio', checked: settings.character === id, click: () => { settings.character = id; saveSettings(); send({ type: 'character', id }); send({ type: 'state', state: 'done', text: 'Hi, I\'m your ' + label.toLowerCase() + '!', ttl: 3000 }); } })) },
         { label: 'Sound', submenu: [
             { label: 'Sound on', type: 'checkbox', checked: !settings.muted, click: (mi) => setSoundSettings({ muted: !mi.checked }) },
+            { label: 'Sound when Claude is done', type: 'checkbox', checked: settings.doneSound, enabled: !settings.muted, click: (mi) => { setSoundSettings({ doneSound: mi.checked }); if (mi.checked) send({ type: 'playSound', pack: settings.soundPack, moment: 'done' }); } },
             { type: 'separator' },
             ...SOUND_PACKS.map(([id, label]) => ({ label, type: 'radio', checked: settings.soundPack === id, click: () => { setSoundSettings({ pack: id }); send({ type: 'playSound', pack: id, moment: 'asking' }); } })),
             { type: 'separator' },
