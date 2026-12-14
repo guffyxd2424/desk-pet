@@ -17,7 +17,7 @@ const { TodoHub } = require('./todo');
 const sheets = require('./sheets');
 
 const PORT = 47823;
-const CHARACTERS = [['redpanda', 'Red panda'], ['duck', 'Duck'], ['crab', 'Crab'], ['turtle', 'Turtle'], ['rabbit', 'Rabbit'], ['otter', 'Otter'], ['whale', 'Whale'], ['koala', 'Koala']];
+const CHARACTERS = [['redpanda', 'Red panda'], ['duck', 'Duck'], ['crab', 'Crab'], ['frog', 'Frog'], ['cat', 'Cat'], ['dog', 'Dog'], ['whale', 'Whale'], ['koala', 'Koala']];
 const PREVIEWS = {
   idle: ['Idle', ''], thinking: ['Thinking', ''], working: ['Working (running commands)', 'Running npm test'],
   writing: ['Writing (generating)', 'Writing main.js'], reading: ['Reading / searching', 'Reading notes.md'],
@@ -44,6 +44,9 @@ function loadSettings() {
     const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
     if (!saved.v) delete saved.scale; // older builds defaulted to a bigger panda
     Object.assign(settings, saved, { v: 2 });
+    // 2.9.0 swapped the turtle, rabbit and otter for a frog, cat and dog
+    const renamed = { turtle: 'frog', rabbit: 'cat', otter: 'dog' };
+    if (renamed[settings.character]) settings.character = renamed[settings.character];
   } catch {}
 }
 function saveSettings() {
