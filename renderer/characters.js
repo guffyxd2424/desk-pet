@@ -41,8 +41,65 @@ export function clay(color, opts = {}) {
     clearcoat: opts.clearcoat ?? 0, clearcoatRoughness: 0.3,
     emissive: new THREE.Color(color), emissiveIntensity: opts.glow ?? 0.04,
   });
+  if (opts.fur) m.userData.fur = color;
   matCache.set(k, m);
   return m;
+}
+// ---------- plush fur (shell fur: a few see-through layers around each furry part) ----------
+const hairTex = (() => {
+  // each pixel is one hair: its brightness is how far out it reaches
+  const n = 512, c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d'); const img = g.createImageData(n, n);
+  // hairs grow in little clumps, like a plush toy's pile
+  const L = 48, low = Array.from({ length: L * L }, () => Math.random());
+  const lowAt = (x, y) => {
+    const fx = x / n * L, fy = y / n * L, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+    const q = (i, j) => low[((j + L) % L) * L + ((i + L) % L)];
+    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+    return (q(x0, y0) * (1 - sx) + q(x0 + 1, y0) * sx) * (1 - sy) + (q(x0, y0 + 1) * (1 - sx) + q(x0 + 1, y0 + 1) * sx) * sy;
+  };
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = y * n + x, clump = 0.35 + 0.65 * lowAt(x, y);
+    const v = Math.random() < 0.6 ? Math.min(255, (50 + Math.pow(Math.random(), 0.7) * 205) * clump) : 0;
+    img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2);
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  return t;
+})();
+const FUR_LAYERS = 10;
+const SPH_LO = new THREE.SphereGeometry(1, 22, 14);   // fur layers don't need a smooth mesh
+const furMats = new Map();
+function furMat(color, i) {
+  const k = color + ':' + i;
+  if (!furMats.has(k)) {
+    const f = i / (FUR_LAYERS - 1);
+    const c = new THREE.Color(color).multiplyScalar(0.72 + 0.4 * f);
+    furMats.set(k, new THREE.MeshStandardMaterial({
+      color: c, roughness: 1, metalness: 0, alphaMap: hairTex, alphaTest: 0.05 + 0.9 * f,
+      emissive: new THREE.Color(color), emissiveIntensity: 0.05, side: THREE.FrontSide,
+    }));
+  }
+  return furMats.get(k);
+}
+// wrap every mesh that uses a furry material in a few fur layers, `len` thick
+function addFur(root, len) {
+  const targets = [];
+  root.traverse((o) => { if (o.isMesh && o.material.userData.fur) targets.push(o); });
+  for (const m of targets) {
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    const bb = m.geometry.boundingBox, hx = (bb.max.x - bb.min.x) / 2, hy = (bb.max.y - bb.min.y) / 2, hz = (bb.max.z - bb.min.z) / 2;
+    const col = m.material.userData.fur;
+    for (let i = 0; i < FUR_LAYERS; i++) {
+      const d = len * (i + 1) / FUR_LAYERS;
+      const sh = new THREE.Mesh(m.geometry === SPH ? SPH_LO : m.geometry, furMat(col, i));
+      sh.scale.set(1 + d / Math.max(0.01, hx * m.scale.x), 1 + d / Math.max(0.01, hy * m.scale.y), 1 + d / Math.max(0.01, hz * m.scale.z));
+      sh.userData.furShell = true;
+      m.add(sh);
+    }
+  }
 }
 const BASIC = (c) => new THREE.MeshBasicMaterial({ color: c });
 const COMMON = {
@@ -108,12 +165,14 @@ const DEFS = {
     tail: 'ringed', arms: 'paw', legs: 'paw',
   },
   duck: {
-    // a round, fluffy chick
-    body: 0xffd21f, head: 0xffd82e, limb: 0xffc914, belly: 0xffe36b, bodyScale: [0.88, 0.82, 0.78], fuzz: true,
-    headY: 1.45, HR: [0.98, 0.9, 0.88],
-    muzzle: 'beak', beak: 0xff9f1a, beakScale: 0.62, ears: 'tuft', tail: 'tuft', arms: 'wing', legs: 'feet', feet: 0xff9f1a,
-    shoulder: [0.74, 0.95, 0.12], eyeU: 0.27, eyeV: 0.1, blush: [0.6, -0.12], noBlush: true,
+    // a fluffy plush chick: big round head sunk into a round body
+    body: 0xf0b800, head: 0xf2bd00, limb: 0xeab000, belly: 0xf0b800, fur: 0.08,
+    bodyScale: [0.9, 0.82, 0.82], headY: 1.46, HR: [0.96, 0.88, 0.88],
+    muzzle: 'beak', beak: 0xff9a1a, beakScale: 0.62, ears: 'none', tail: 'tuft', arms: 'wing', legs: 'feet', feet: 0xff9a2e,
+    shoulder: [0.8, 0.92, 0.1], eyeU: 0.38, eyeV: 0.06, eyeScale: 0.95, noBlush: true,
   },
+
+
   crab: {
     body: 0xec5a3e, head: 0xec5a3e, limb: 0xe14b31, belly: 0xffb49c,
     single: true, headY: 0.92, HR: [1.25, 0.82, 0.95], bodyScale: [0.01, 0.01, 0.01],
@@ -121,24 +180,34 @@ const DEFS = {
     shoulder: [1.05, 0.95, 0.25], blush: [0.5, -0.15], eyeU: 0.3,
   },
   frog: {
-    // eyes up on bumps and a big wide grin
-    body: 0x6fb83a, head: 0x78c241, limb: 0x63aa32, belly: 0xc8e38c, fuzz: true,
-    HR: [1.08, 0.78, 0.88], headY: 1.6, frogEyes: true, eyeU: 0.4, eyeV: 0.5, eyePush: 0.2,
-    muzzle: 'plain', smileScale: 2.1, smileV: -0.12, ears: 'none', tail: 'none', arms: 'paw', legs: 'frog',
-    blush: [0.72, -0.12],
+    // a plush frog: wide head, eyes up on bumps, two nostrils and a long thin grin
+    body: 0x6a8a1e, head: 0x6e8f20, limb: 0x64831a, belly: 0x779a28, fur: 0.07,
+    bodyScale: [0.94, 0.8, 0.8], HR: [1.06, 0.8, 0.9], headY: 1.52, frogEyes: true, eyeU: 0.4, eyeV: 0.5, eyePush: 0.2, eyeScale: 1.05,
+    muzzle: 'plain', smileScale: 3.3, smileV: -0.26, smileColor: 0x253a0c, smileThick: 0.006, nostrils: true,
+    ears: 'none', tail: 'none', arms: 'paw', legs: 'frog', noBlush: true, shoulder: [0.5, 1.0, 0.64],
   },
+
+
   cat: {
-    // a cream kitten
-    body: 0xf2e6c9, head: 0xf6ebd1, limb: 0xeadcbb, belly: 0xfcf7ec, fuzz: true,
-    muzzle: 'snout', muzzleColor: 0xfdf8ee, muzzleSize: 0.72, noseColor: 0xf59a9a, noseSize: [0.065, 0.05, 0.04], catWhiskers: true,
-    ears: 'cat', earOuter: 0xf6ebd1, earInner: 0xf7b9ae, earSize: 1.3, tail: 'cat', arms: 'paw', legs: 'paw',
+    // a pale cream plush kitten with big ears
+    body: 0xdcd29c, head: 0xe0d7a2, limb: 0xd8cd96, belly: 0xe6ddb0, fur: 0.08,
+    HR: [1.12, 0.92, 0.9],
+    muzzle: 'snout', muzzleColor: 0xe6ddb0, muzzleSize: 0.6, noseColor: 0xe0928a, noseSize: [0.065, 0.045, 0.04], catWhiskers: true,
+    smallMouth: true, eyeU: 0.35, eyeV: -0.04, eyeScale: 1.25, noBlush: true,
+    ears: 'cat', earOuter: 0xe0d7a2, earInner: 0xeeb07a, earSize: 1.5, tail: 'cat', arms: 'paw', legs: 'paw',
   },
+
+
   dog: {
-    // an orange pup with a cream face and a curly tail
-    body: 0xe9862c, head: 0xef9134, limb: 0xdc7a22, belly: 0xfff0d8, fuzz: true,
-    muzzle: 'snout', muzzleColor: 0xfff0d8, noseColor: 0x2a1712, noseSize: [0.12, 0.085, 0.07],
-    ears: 'cat', earOuter: 0xef9134, earInner: 0xfff0d8, earSize: 1.1, tail: 'curl', arms: 'paw', legs: 'paw',
+    // an orange plush pup: white snout, cheeks, chest and forehead stripe, tall pointed ears
+    body: 0xe07c12, head: 0xe48416, limb: 0xd87510, belly: 0xfaf0da, fur: 0.08,
+    HR: [1.04, 0.9, 0.9],
+    muzzle: 'snout', muzzleColor: 0xfaf0da, muzzleSize: 0.9, snoutOut: 0.1, noseColor: 0x1e1612, noseSize: [0.14, 0.1, 0.09],
+    cheeks: 0xfaf0da, eyeU: 0.33, eyeV: 0.1, eyeScale: 1.0, noBlush: true,
+    ears: 'cat', earOuter: 0xe48416, earInner: 0xfde0ac, earSize: 1.5, tail: 'curl', arms: 'paw', legs: 'paw',
   },
+
+
   whale: {
     body: 0x6fa8e8, head: 0x76b0ef, limb: 0x5d97d8, belly: 0xdbeeff,
     single: true, headY: 1.02, HR: [1.18, 1.0, 1.05], bodyScale: [0.01, 0.01, 0.01],
@@ -158,7 +227,7 @@ export function buildCharacter(id) {
     bodyScale: [0.78, 0.72, 0.68], headY: 1.72, HR: [1.05, 0.88, 0.9], eyeU: 0.3, eyeV: 0.08,
     shoulder: [0.62, 1.0, 0.22], blush: [0.66, -0.2],
   }, DEFS[id] || DEFS.redpanda);
-  const C = (c) => clay(c, d.fuzz ? { bumpScale: 1.5 } : {});
+  const C = (c) => clay(c, d.fur ? { fur: true, bumpScale: 0.3 } : {});
   const bodyM = C(d.body), headM = C(d.head ?? d.body), limbM = C(d.limb), bellyM = C(d.belly);
 
   const root = new THREE.Group();
@@ -203,7 +272,8 @@ export function buildCharacter(id) {
   blob(headM, HR[0], HR[1], HR[2], 0, 0, 0, headG);
   if (d.single) blob(bellyM, HR[0] * 0.72, HR[1] * 0.55, HR[2] * 0.5, 0, -HR[1] * 0.42, HR[2] * 0.52, headG);
 
-  const onHead = (u, v, push = 0) => new THREE.Vector3(Math.sin(u) * Math.cos(v) * (HR[0] + push), Math.sin(v) * (HR[1] + push), Math.cos(u) * Math.cos(v) * (HR[2] + push));
+  const furPush = d.fur ? d.fur * 0.7 : 0;
+  const onHead = (u, v, push = 0) => (push += furPush, new THREE.Vector3(Math.sin(u) * Math.cos(v) * (HR[0] + push), Math.sin(v) * (HR[1] + push), Math.cos(u) * Math.cos(v) * (HR[2] + push)));
   function stick(mesh, u, v, push = 0) {
     const p = onHead(u, v, push);
     mesh.position.copy(p);
@@ -229,10 +299,18 @@ export function buildCharacter(id) {
       stick(g, side * d.eyeU, d.eyeV, d.eyePush ?? 0.0);
     }
     const open = group(g, 0, 0, d.eyeStalks ? 0.09 : 0);
-    blob(COMMON.black, 0.11, 0.135, 0.06, 0, 0, 0, open);
-    blob(COMMON.white, 0.035, 0.04, 0.02, 0.035, 0.05, 0.05, open);
-    blob(COMMON.white, 0.015, 0.015, 0.01, -0.03, -0.045, 0.055, open);
+    if (d.fur) {
+      // shiny black bead eyes, like a plush toy's
+      blob(COMMON.black, 0.115, 0.115, 0.09, 0, 0, 0.02, open);
+      blob(COMMON.white, 0.028, 0.028, 0.015, 0.035, 0.045, 0.1, open);
+    } else {
+      blob(COMMON.black, 0.11, 0.135, 0.06, 0, 0, 0, open);
+      blob(COMMON.white, 0.035, 0.04, 0.02, 0.035, 0.05, 0.05, open);
+      blob(COMMON.white, 0.015, 0.015, 0.01, -0.03, -0.045, 0.055, open);
+    }
+    if (d.eyeScale) open.scale.setScalar(d.eyeScale);
     const happy = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.025, 8, 20, Math.PI), COMMON.black);
+    if (d.eyeScale) happy.scale.setScalar(d.eyeScale);
     happy.position.set(0, -0.03, d.eyeStalks ? 0.12 : 0.03);
     happy.visible = false;
     g.add(happy);
@@ -249,7 +327,7 @@ export function buildCharacter(id) {
   ]);
   function smileMouth(pos, scale = 1) {
     const mouthG = group(headG); mouthG.position.copy(pos); mouthG.scale.setScalar(scale);
-    const smile = new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 24, 0.017, 6), COMMON.nose);
+    const smile = new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 24, d.smileThick ?? 0.017, 6), d.smileColor ? clay(d.smileColor, { smooth: true }) : COMMON.nose);
     mouthG.add(smile);
     const open = blob(COMMON.mouthIn, 0.075, 0.06, 0.03, 0, -0.06, 0, mouthG);
     open.scale.setScalar(0.001);
@@ -260,7 +338,8 @@ export function buildCharacter(id) {
     }
     mouthSet = (m) => {
       m = Math.max(0.001, m);
-      open.scale.set(0.075 * (0.6 + m * 0.4), 0.06 * m, 0.03);
+      const k = 1 / Math.max(1, scale / 1.1);
+      open.scale.set(0.075 * (0.6 + m * 0.4) * k, 0.06 * m * k, 0.03 * k); open.visible = m > 0.02;
       smile.visible = m < 0.5;
       if (teeth) teeth.visible = m < 0.5;
     };
@@ -282,14 +361,15 @@ export function buildCharacter(id) {
     let front;
     if (d.muzzleColor != null) {
       const ms = d.muzzleSize ?? 1;
-      const muzzle = stick(blob(C(d.muzzleColor), 0.42 * ms, 0.3 * ms, 0.3 * ms, 0, 0, 0, headG), 0, -0.34, -0.17 - (1 - ms) * 0.1);
+      const muzzle = stick(blob(C(d.muzzleColor), 0.42 * ms, 0.3 * ms, 0.3 * ms, 0, 0, 0, headG), 0, -0.34, -0.17 - (1 - ms) * 0.1 + (d.snoutOut ?? 0));
+      if (d.cheeks) stick(blob(C(d.cheeks), 0.5, 0.36, 0.2, 0, 0, 0, headG), 0, -0.3, -0.14);
       front = muzzle.position.clone().add(new THREE.Vector3(0, 0, 0.27));
     } else front = onHead(0, -0.22, 0);
     const nose = blob(C(d.noseColor), ...d.noseSize, 0, 0, 0, headG);
     nose.material = clay(d.noseColor, { roughness: 0.35, clearcoat: 0.8, smooth: true });
     nose.position.copy(front).add(new THREE.Vector3(0, d.koalaNose ? 0.08 : 0.1, d.koalaNose ? 0.04 : 0.03));
     const mpos = d.koalaNose ? onHead(0, -0.5, 0.0) : front.clone().add(new THREE.Vector3(0, -0.05, 0.04));
-    smileMouth(mpos);
+    smileMouth(mpos, d.smallMouth ? 0.6 : 1);
     if (d.whiskers) {
       for (const s of [-1, 1]) for (let i = 0; i < 3; i++)
         blob(COMMON.nose, 0.018, 0.018, 0.01, s * (0.12 + (i % 2) * 0.06), -0.02 - i * 0.05, 0, headG).position.add(front).add(new THREE.Vector3(0, 0.04, -0.02 + (i === 1 ? 0.01 : -0.01)));
@@ -316,6 +396,7 @@ export function buildCharacter(id) {
   } else {
     // plain: smile right on the face
     smileMouth(onHead(0, d.smileV ?? (d.single ? -0.12 : -0.2), 0.0), d.smileScale ?? 1.1);
+    if (d.nostrils) for (const s of [-1, 1]) stick(blob(COMMON.nose, 0.025, 0.02, 0.015, 0, 0, 0, headG), s * 0.1, 0.02, 0);
   }
 
   // blush
@@ -339,8 +420,8 @@ export function buildCharacter(id) {
       const k = d.earSize ?? 1;
       pivot = group(headG); pivot.position.copy(onHead(side * 0.55, 0.7, -0.14));
       base = -side * 0.32;
-      const o = new THREE.Mesh(new THREE.ConeGeometry(0.27 * k, 0.5 * k, 24), C(d.earOuter)); o.scale.z = 0.5; o.position.y = 0.2 * k; pivot.add(o);
-      const i = new THREE.Mesh(new THREE.ConeGeometry(0.17 * k, 0.34 * k, 24), C(d.earInner)); i.scale.z = 0.3; i.position.set(0, 0.17 * k, 0.07); pivot.add(i);
+      const o = new THREE.Mesh(new THREE.ConeGeometry(0.27 * k, 0.5 * k, 24), C(d.earOuter)); o.scale.z = 0.65; o.position.y = 0.2 * k; pivot.add(o);
+      const i = new THREE.Mesh(new THREE.ConeGeometry(0.2 * k, 0.4 * k, 24), C(d.earInner)); i.scale.z = 0.3; i.position.set(0, 0.17 * k, 0.1 * k); pivot.add(i);
     } else if (d.ears === 'round') {
       pivot = group(headG); pivot.position.copy(onHead(side * 0.78, 0.5, -0.06));
       base = -side * 0.3;
@@ -429,6 +510,8 @@ export function buildCharacter(id) {
       drops.forEach((m, i) => { const b = (t * 2 + i * 0.3) % 1; m.visible = on; m.position.y = 0.15 + b * 0.45; m.scale.setScalar(on ? (0.06 + 0.04 * (1 - b)) : 0.001); });
     };
   }
+
+  if (d.fur) addFur(bodyG, d.fur);
 
   // ---------- props shared by every character ----------
   const hat = group(headG, 0, HR[1] * 0.75, -0.06);
@@ -524,7 +607,7 @@ export function buildCharacter(id) {
     hat, hammer, cloud, cloudDots, phone, scr, sparkles, bang, pickables,
     sparkleY: d.single ? 1.2 : 1.6,
     dispose() {
-      root.traverse((o) => { if (o.isMesh && o.geometry !== SPH && o.geometry !== STAR) o.geometry.dispose(); });
+      root.traverse((o) => { if (o.isMesh && o.geometry !== SPH && o.geometry !== SPH_LO && o.geometry !== STAR) o.geometry.dispose(); });
     },
   };
 }
