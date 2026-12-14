@@ -171,8 +171,6 @@ const DEFS = {
     muzzle: 'beak', beak: 0xff9a1a, beakScale: 0.62, ears: 'none', tail: 'tuft', arms: 'wing', legs: 'feet', feet: 0xff9a2e,
     shoulder: [0.8, 0.92, 0.1], eyeU: 0.38, eyeV: 0.06, eyeScale: 0.95, noBlush: true,
   },
-
-
   crab: {
     body: 0xec5a3e, head: 0xec5a3e, limb: 0xe14b31, belly: 0xffb49c,
     single: true, headY: 0.92, HR: [1.25, 0.82, 0.95], bodyScale: [0.01, 0.01, 0.01],
@@ -180,34 +178,24 @@ const DEFS = {
     shoulder: [1.05, 0.95, 0.25], blush: [0.5, -0.15], eyeU: 0.3,
   },
   frog: {
-    // a plush frog: wide head, eyes up on bumps, two nostrils and a long thin grin
-    body: 0x6a8a1e, head: 0x6e8f20, limb: 0x64831a, belly: 0x779a28, fur: 0.07,
-    bodyScale: [0.94, 0.8, 0.8], HR: [1.06, 0.8, 0.9], headY: 1.52, frogEyes: true, eyeU: 0.4, eyeV: 0.5, eyePush: 0.2, eyeScale: 1.05,
-    muzzle: 'plain', smileScale: 3.3, smileV: -0.26, smileColor: 0x253a0c, smileThick: 0.006, nostrils: true,
-    ears: 'none', tail: 'none', arms: 'paw', legs: 'frog', noBlush: true, shoulder: [0.5, 1.0, 0.64],
+    // eyes up on bumps and a big wide grin
+    body: 0x6fb83a, head: 0x78c241, limb: 0x63aa32, belly: 0xc8e38c, fuzz: true,
+    HR: [1.08, 0.78, 0.88], headY: 1.6, frogEyes: true, eyeU: 0.4, eyeV: 0.5, eyePush: 0.2,
+    muzzle: 'plain', smileScale: 2.1, smileV: -0.12, ears: 'none', tail: 'none', arms: 'paw', legs: 'frog',
+    blush: [0.72, -0.12],
   },
-
-
   cat: {
-    // a pale cream plush kitten with big ears
-    body: 0xdcd29c, head: 0xe0d7a2, limb: 0xd8cd96, belly: 0xe6ddb0, fur: 0.08,
-    HR: [1.12, 0.92, 0.9],
-    muzzle: 'snout', muzzleColor: 0xe6ddb0, muzzleSize: 0.6, noseColor: 0xe0928a, noseSize: [0.065, 0.045, 0.04], catWhiskers: true,
-    smallMouth: true, eyeU: 0.35, eyeV: -0.04, eyeScale: 1.25, noBlush: true,
-    ears: 'cat', earOuter: 0xe0d7a2, earInner: 0xeeb07a, earSize: 1.5, tail: 'cat', arms: 'paw', legs: 'paw',
+    // a cream kitten
+    body: 0xf2e6c9, head: 0xf6ebd1, limb: 0xeadcbb, belly: 0xfcf7ec, fuzz: true,
+    muzzle: 'snout', muzzleColor: 0xfdf8ee, muzzleSize: 0.72, noseColor: 0xf59a9a, noseSize: [0.065, 0.05, 0.04], catWhiskers: true,
+    ears: 'cat', earOuter: 0xf6ebd1, earInner: 0xf7b9ae, earSize: 1.3, tail: 'cat', arms: 'paw', legs: 'paw',
   },
-
-
   dog: {
-    // an orange plush pup: white snout, cheeks, chest and forehead stripe, tall pointed ears
-    body: 0xe07c12, head: 0xe48416, limb: 0xd87510, belly: 0xfaf0da, fur: 0.08,
-    HR: [1.04, 0.9, 0.9],
-    muzzle: 'snout', muzzleColor: 0xfaf0da, muzzleSize: 0.9, snoutOut: 0.1, noseColor: 0x1e1612, noseSize: [0.14, 0.1, 0.09],
-    cheeks: 0xfaf0da, eyeU: 0.33, eyeV: 0.1, eyeScale: 1.0, noBlush: true,
-    ears: 'cat', earOuter: 0xe48416, earInner: 0xfde0ac, earSize: 1.5, tail: 'curl', arms: 'paw', legs: 'paw',
+    // an orange pup with a cream face and a curly tail
+    body: 0xe9862c, head: 0xef9134, limb: 0xdc7a22, belly: 0xfff0d8, fuzz: true,
+    muzzle: 'snout', muzzleColor: 0xfff0d8, noseColor: 0x2a1712, noseSize: [0.12, 0.085, 0.07],
+    ears: 'cat', earOuter: 0xef9134, earInner: 0xfff0d8, earSize: 1.1, tail: 'curl', arms: 'paw', legs: 'paw',
   },
-
-
   whale: {
     body: 0x6fa8e8, head: 0x76b0ef, limb: 0x5d97d8, belly: 0xdbeeff,
     single: true, headY: 1.02, HR: [1.18, 1.0, 1.05], bodyScale: [0.01, 0.01, 0.01],
@@ -227,7 +215,7 @@ export function buildCharacter(id) {
     bodyScale: [0.78, 0.72, 0.68], headY: 1.72, HR: [1.05, 0.88, 0.9], eyeU: 0.3, eyeV: 0.08,
     shoulder: [0.62, 1.0, 0.22], blush: [0.66, -0.2],
   }, DEFS[id] || DEFS.redpanda);
-  const C = (c) => clay(c, d.fur ? { fur: true, bumpScale: 0.3 } : {});
+  const C = (c) => clay(c, d.fur ? { fur: true, bumpScale: 0.3 } : d.fuzz ? { bumpScale: 1.5 } : {});
   const bodyM = C(d.body), headM = C(d.head ?? d.body), limbM = C(d.limb), bellyM = C(d.belly);
 
   const root = new THREE.Group();
@@ -420,8 +408,9 @@ export function buildCharacter(id) {
       const k = d.earSize ?? 1;
       pivot = group(headG); pivot.position.copy(onHead(side * 0.55, 0.7, -0.14));
       base = -side * 0.32;
-      const o = new THREE.Mesh(new THREE.ConeGeometry(0.27 * k, 0.5 * k, 24), C(d.earOuter)); o.scale.z = 0.65; o.position.y = 0.2 * k; pivot.add(o);
-      const i = new THREE.Mesh(new THREE.ConeGeometry(0.2 * k, 0.4 * k, 24), C(d.earInner)); i.scale.z = 0.3; i.position.set(0, 0.17 * k, 0.1 * k); pivot.add(i);
+      const o = new THREE.Mesh(new THREE.ConeGeometry(0.27 * k, 0.5 * k, 24), C(d.earOuter)); o.scale.z = d.fur ? 0.65 : 0.5; o.position.y = 0.2 * k; pivot.add(o);
+      const i = d.fur ? new THREE.Mesh(new THREE.ConeGeometry(0.2 * k, 0.4 * k, 24), C(d.earInner)) : new THREE.Mesh(new THREE.ConeGeometry(0.17 * k, 0.34 * k, 24), C(d.earInner));
+      i.scale.z = 0.3; i.position.set(0, 0.17 * k, d.fur ? 0.1 * k : 0.07); pivot.add(i);
     } else if (d.ears === 'round') {
       pivot = group(headG); pivot.position.copy(onHead(side * 0.78, 0.5, -0.06));
       base = -side * 0.3;
