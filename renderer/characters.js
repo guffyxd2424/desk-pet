@@ -5,9 +5,9 @@ export const CHARACTERS = [
   { id: 'redpanda', name: 'Red panda' },
   { id: 'duck', name: 'Duck' },
   { id: 'crab', name: 'Crab' },
-  { id: 'frog', name: 'Frog' },
-  { id: 'cat', name: 'Cat' },
-  { id: 'dog', name: 'Dog' },
+  { id: 'turtle', name: 'Turtle' },
+  { id: 'rabbit', name: 'Rabbit' },
+  { id: 'otter', name: 'Otter' },
   { id: 'whale', name: 'Whale' },
   { id: 'koala', name: 'Koala' },
 ];
@@ -177,24 +177,20 @@ const DEFS = {
     muzzle: 'plain', ears: 'none', eyeStalks: true, tail: 'none', arms: 'claw', legs: 'crab',
     shoulder: [1.05, 0.95, 0.25], blush: [0.5, -0.15], eyeU: 0.3,
   },
-  frog: {
-    // eyes up on bumps and a big wide grin
-    body: 0x6fb83a, head: 0x78c241, limb: 0x63aa32, belly: 0xc8e38c, fuzz: true,
-    HR: [1.08, 0.78, 0.88], headY: 1.6, frogEyes: true, eyeU: 0.4, eyeV: 0.5, eyePush: 0.2,
-    muzzle: 'plain', smileScale: 2.1, smileV: -0.12, ears: 'none', tail: 'none', arms: 'paw', legs: 'frog',
-    blush: [0.72, -0.12],
+  turtle: {
+    body: 0x8fcf7a, head: 0x9bd987, limb: 0x86c46f, belly: 0xf1e2a9,
+    muzzle: 'plain', ears: 'none', tail: 'stub', arms: 'paw', legs: 'paw', shell: true,
+    HR: [0.98, 0.84, 0.86], blush: [0.55, -0.15],
   },
-  cat: {
-    // a cream kitten
-    body: 0xf2e6c9, head: 0xf6ebd1, limb: 0xeadcbb, belly: 0xfcf7ec, fuzz: true,
-    muzzle: 'snout', muzzleColor: 0xfdf8ee, muzzleSize: 0.72, noseColor: 0xf59a9a, noseSize: [0.065, 0.05, 0.04], catWhiskers: true,
-    ears: 'cat', earOuter: 0xf6ebd1, earInner: 0xf7b9ae, earSize: 1.3, tail: 'cat', arms: 'paw', legs: 'paw',
+  rabbit: {
+    body: 0xf7efe6, head: 0xfbf4ec, limb: 0xefe4d8, belly: 0xffffff,
+    muzzle: 'snout', muzzleColor: 0xffffff, noseColor: 0xff8f9c, noseSize: [0.08, 0.06, 0.05], teeth: true,
+    ears: 'bunny', earOuter: 0xfbf4ec, earInner: 0xffb3c0, tail: 'puff', arms: 'paw', legs: 'paw',
   },
-  dog: {
-    // an orange pup with a cream face and a curly tail
-    body: 0xe9862c, head: 0xef9134, limb: 0xdc7a22, belly: 0xfff0d8, fuzz: true,
-    muzzle: 'snout', muzzleColor: 0xfff0d8, noseColor: 0x2a1712, noseSize: [0.12, 0.085, 0.07],
-    ears: 'cat', earOuter: 0xef9134, earInner: 0xfff0d8, earSize: 1.1, tail: 'curl', arms: 'paw', legs: 'paw',
+  otter: {
+    body: 0x8a5a3c, head: 0x956446, limb: 0x6e432b, belly: 0xe9d3b6,
+    muzzle: 'snout', muzzleColor: 0xeedbc0, noseColor: 0x2a1712, noseSize: [0.13, 0.09, 0.07], whiskers: true,
+    ears: 'round', earOuter: 0x7a4c31, tail: 'otter', arms: 'paw', legs: 'paw',
   },
   whale: {
     body: 0x6fa8e8, head: 0x76b0ef, limb: 0x5d97d8, belly: 0xdbeeff,
@@ -215,7 +211,7 @@ export function buildCharacter(id) {
     bodyScale: [0.78, 0.72, 0.68], headY: 1.72, HR: [1.05, 0.88, 0.9], eyeU: 0.3, eyeV: 0.08,
     shoulder: [0.62, 1.0, 0.22], blush: [0.66, -0.2],
   }, DEFS[id] || DEFS.redpanda);
-  const C = (c) => clay(c, d.fur ? { fur: true, bumpScale: 0.3 } : d.fuzz ? { bumpScale: 1.5 } : {});
+  const C = (c) => clay(c, d.fur ? { fur: true, bumpScale: 0.3 } : {});
   const bodyM = C(d.body), headM = C(d.head ?? d.body), limbM = C(d.limb), bellyM = C(d.belly);
 
   const root = new THREE.Group();
@@ -240,11 +236,6 @@ export function buildCharacter(id) {
     const f = C(d.feet);
     blob(f, 0.24, 0.08, 0.34, -0.3, 0.07, 0.38, bodyG);
     blob(f, 0.24, 0.08, 0.34, 0.3, 0.07, 0.38, bodyG);
-  } else if (d.legs === 'frog') {
-    for (const s of [-1, 1]) {
-      blob(limbM, 0.3, 0.24, 0.36, s * 0.5, 0.22, 0.12, bodyG);
-      const f = blob(limbM, 0.2, 0.07, 0.3, s * 0.42, 0.06, 0.46, bodyG); f.rotation.y = s * 0.35;
-    }
   } else if (d.legs === 'crab') {
     for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
       const g = group(bodyG, side * 0.95, 0.45, 0.2 - i * 0.32);
@@ -283,8 +274,7 @@ export function buildCharacter(id) {
       g.position.z = 0.08;
     } else {
       g = group(headG);
-      if (d.frogEyes) stick(blob(headM, 0.3, 0.27, 0.26, 0, 0, 0, headG), side * d.eyeU, d.eyeV, -0.1);
-      stick(g, side * d.eyeU, d.eyeV, d.eyePush ?? 0.0);
+      stick(g, side * d.eyeU, d.eyeV, 0.0);
     }
     const open = group(g, 0, 0, d.eyeStalks ? 0.09 : 0);
     if (d.fur) {
@@ -315,7 +305,7 @@ export function buildCharacter(id) {
   ]);
   function smileMouth(pos, scale = 1) {
     const mouthG = group(headG); mouthG.position.copy(pos); mouthG.scale.setScalar(scale);
-    const smile = new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 24, d.smileThick ?? 0.017, 6), d.smileColor ? clay(d.smileColor, { smooth: true }) : COMMON.nose);
+    const smile = new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 24, 0.017, 6), COMMON.nose);
     mouthG.add(smile);
     const open = blob(COMMON.mouthIn, 0.075, 0.06, 0.03, 0, -0.06, 0, mouthG);
     open.scale.setScalar(0.001);
@@ -326,8 +316,7 @@ export function buildCharacter(id) {
     }
     mouthSet = (m) => {
       m = Math.max(0.001, m);
-      const k = 1 / Math.max(1, scale / 1.1);
-      open.scale.set(0.075 * (0.6 + m * 0.4) * k, 0.06 * m * k, 0.03 * k); open.visible = m > 0.02;
+      open.scale.set(0.075 * (0.6 + m * 0.4), 0.06 * m, 0.03);
       smile.visible = m < 0.5;
       if (teeth) teeth.visible = m < 0.5;
     };
@@ -348,28 +337,17 @@ export function buildCharacter(id) {
   } else if (d.muzzle === 'snout') {
     let front;
     if (d.muzzleColor != null) {
-      const ms = d.muzzleSize ?? 1;
-      const muzzle = stick(blob(C(d.muzzleColor), 0.42 * ms, 0.3 * ms, 0.3 * ms, 0, 0, 0, headG), 0, -0.34, -0.17 - (1 - ms) * 0.1 + (d.snoutOut ?? 0));
-      if (d.cheeks) stick(blob(C(d.cheeks), 0.5, 0.36, 0.2, 0, 0, 0, headG), 0, -0.3, -0.14);
+      const muzzle = stick(blob(C(d.muzzleColor), 0.42, 0.3, 0.3, 0, 0, 0, headG), 0, -0.34, -0.17);
       front = muzzle.position.clone().add(new THREE.Vector3(0, 0, 0.27));
     } else front = onHead(0, -0.22, 0);
     const nose = blob(C(d.noseColor), ...d.noseSize, 0, 0, 0, headG);
     nose.material = clay(d.noseColor, { roughness: 0.35, clearcoat: 0.8, smooth: true });
     nose.position.copy(front).add(new THREE.Vector3(0, d.koalaNose ? 0.08 : 0.1, d.koalaNose ? 0.04 : 0.03));
     const mpos = d.koalaNose ? onHead(0, -0.5, 0.0) : front.clone().add(new THREE.Vector3(0, -0.05, 0.04));
-    smileMouth(mpos, d.smallMouth ? 0.6 : 1);
+    smileMouth(mpos);
     if (d.whiskers) {
       for (const s of [-1, 1]) for (let i = 0; i < 3; i++)
         blob(COMMON.nose, 0.018, 0.018, 0.01, s * (0.12 + (i % 2) * 0.06), -0.02 - i * 0.05, 0, headG).position.add(front).add(new THREE.Vector3(0, 0.04, -0.02 + (i === 1 ? 0.01 : -0.01)));
-    }
-    if (d.catWhiskers) {
-      const wm = clay(0xb8a58a, { smooth: true });
-      for (const s of [-1, 1]) for (const tilt of [0.12, -0.08]) {
-        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.42, 6), wm);
-        w.rotation.z = Math.PI / 2 + s * tilt;
-        w.position.copy(front).add(new THREE.Vector3(s * 0.38, 0.03 + tilt * 0.4, -0.06));
-        headG.add(w);
-      }
     }
   } else if (d.muzzle === 'beak') {
     const beakM = clay(d.beak, { roughness: 0.5 });
@@ -383,8 +361,7 @@ export function buildCharacter(id) {
     mouthSet = (m) => { lowerG.rotation.x = m * 0.45; inside.visible = m > 0.2; };
   } else {
     // plain: smile right on the face
-    smileMouth(onHead(0, d.smileV ?? (d.single ? -0.12 : -0.2), 0.0), d.smileScale ?? 1.1);
-    if (d.nostrils) for (const s of [-1, 1]) stick(blob(COMMON.nose, 0.025, 0.02, 0.015, 0, 0, 0, headG), s * 0.1, 0.02, 0);
+    smileMouth(onHead(0, d.single ? -0.12 : -0.2, 0.0), 1.1);
   }
 
   // blush
@@ -399,18 +376,16 @@ export function buildCharacter(id) {
       base = -side * 0.45;
       blob(C(d.earOuter), 0.3, 0.33, 0.13, 0, 0.18, 0, pivot);
       blob(C(d.earInner), 0.2, 0.22, 0.08, 0, 0.16, 0.07, pivot);
+    } else if (d.ears === 'bunny') {
+      pivot = group(headG); pivot.position.copy(onHead(side * 0.32, 0.9, -0.1));
+      base = -side * 0.22;
+      blob(C(d.earOuter), 0.19, 0.62, 0.12, 0, 0.55, 0, pivot);
+      blob(C(d.earInner), 0.1, 0.48, 0.06, 0, 0.55, 0.075, pivot);
     } else if (d.ears === 'koala') {
       pivot = group(headG); pivot.position.copy(onHead(side * 0.95, 0.5, -0.05));
       base = -side * 0.25;
       blob(C(d.earOuter), 0.42, 0.4, 0.16, 0, 0.12, 0, pivot);
       blob(C(d.earInner), 0.28, 0.27, 0.1, 0, 0.1, 0.08, pivot);
-    } else if (d.ears === 'cat') {
-      const k = d.earSize ?? 1;
-      pivot = group(headG); pivot.position.copy(onHead(side * 0.55, 0.7, -0.14));
-      base = -side * 0.32;
-      const o = new THREE.Mesh(new THREE.ConeGeometry(0.27 * k, 0.5 * k, 24), C(d.earOuter)); o.scale.z = d.fur ? 0.65 : 0.5; o.position.y = 0.2 * k; pivot.add(o);
-      const i = d.fur ? new THREE.Mesh(new THREE.ConeGeometry(0.2 * k, 0.4 * k, 24), C(d.earInner)) : new THREE.Mesh(new THREE.ConeGeometry(0.17 * k, 0.34 * k, 24), C(d.earInner));
-      i.scale.z = 0.3; i.position.set(0, 0.17 * k, d.fur ? 0.1 * k : 0.07); pivot.add(i);
     } else if (d.ears === 'round') {
       pivot = group(headG); pivot.position.copy(onHead(side * 0.78, 0.5, -0.06));
       base = -side * 0.3;
@@ -470,26 +445,42 @@ export function buildCharacter(id) {
     const ring = C(0xf0a46a), dark = C(0xa8441d);
     chainTail([[0.35, 0.42, -0.55], [0.72, 0.5, -0.55], [1.0, 0.68, -0.48], [1.18, 0.92, -0.4], [1.24, 1.18, -0.34], [1.2, 1.44, -0.3], [1.08, 1.66, -0.28], [0.92, 1.82, -0.28], [0.76, 1.9, -0.3]],
       (i) => 0.34 - i * 0.012, (i) => (i % 3 === 2 ? ring : i === 8 ? dark : bodyM));
-  } else if (d.tail === 'cat') {
-    const tailM = clay(d.body, { bumpScale: 0.3 });
-    chainTail([[0.25, 0.3, -0.6], [0.5, 0.3, -0.7], [0.7, 0.45, -0.74], [0.8, 0.7, -0.72], [0.78, 0.98, -0.68], [0.66, 1.2, -0.64]],
-      (i) => 0.12 - i * 0.005, () => tailM, null, 14);
-  } else if (d.tail === 'curl') {
-    const cream = C(d.belly);
-    chainTail([[0.2, 0.5, -0.62], [0.38, 0.78, -0.72], [0.42, 1.05, -0.66], [0.25, 1.18, -0.56], [0.1, 1.04, -0.52]],
-      (i) => 0.2 - i * 0.015, (i) => (i > 14 ? cream : bodyM), null, 4);
+  } else if (d.tail === 'otter') {
+    chainTail([[0.3, 0.3, -0.6], [0.65, 0.25, -0.6], [0.98, 0.25, -0.5], [1.25, 0.32, -0.38], [1.45, 0.45, -0.28], [1.58, 0.6, -0.2]],
+      (i) => 0.27 - i * 0.03, () => bodyM, null, 5);
   } else if (d.tail === 'whale') {
     chainTail([[0.7, 0.45, -0.8], [1.05, 0.55, -0.75], [1.32, 0.75, -0.65], [1.48, 1.0, -0.55]],
       (i) => 0.36 - i * 0.07, () => bodyM,
       (g) => { const l = blob(bodyM, 0.36, 0.13, 0.2, -0.22, 0.2, 0, g); l.rotation.z = 0.6; const r = blob(bodyM, 0.36, 0.13, 0.2, 0.22, 0.2, 0, g); r.rotation.z = -0.6; }, 3);
+  } else if (d.tail === 'puff') {
+    const p = blob(COMMON.cream, 0.24, 0.24, 0.24, 0.55, 0.42, -0.5, bodyG);
+    tailUpdate = (t, amp, speed) => { p.position.x = 0.55 + Math.sin(t * speed * 2) * amp * 0.3; };
   } else if (d.tail === 'tuft') {
     const g = group(bodyG, 0.45, 0.55, -0.5);
     blob(bodyM, 0.16, 0.3, 0.14, 0, 0.2, 0, g).rotation.z = -0.6;
     tailUpdate = (t, amp, speed) => { g.rotation.z = Math.sin(t * speed * 2) * amp * 1.5; };
+  } else if (d.tail === 'stub') {
+    const g = group(bodyG, 0.3, 0.3, -0.6);
+    blob(limbM, 0.12, 0.1, 0.2, 0, 0, -0.1, g);
+    tailUpdate = (t, amp, speed) => { g.rotation.y = Math.sin(t * speed * 2) * amp * 2; };
   }
 
   // extras
   let extraUpdate = () => {};
+  if (d.shell) {
+    const shellM = C(0x5a8f3c), spotM = C(0x7cb35a), rimM = C(0x4a7a30);
+    const sh = group(bodyG, 0, 0.78, -0.18);
+    blob(shellM, 0.92, 0.82, 0.72, 0, 0, -0.1, sh);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.09, 12, 40), rimM);
+    rim.scale.set(1, 1, 0.9); rim.position.z = 0.12; sh.add(rim);
+    for (const [u, v] of [[0, 0.3], [0.9, 0.2], [-0.9, 0.2], [0.5, 0.75], [-0.5, 0.75], [Math.PI, 0.2], [2.2, 0.4], [-2.2, 0.4]]) {
+      const p = new THREE.Vector3(Math.sin(u) * Math.cos(v) * 0.92, Math.sin(v) * 0.82, -0.1 + Math.cos(u) * Math.cos(v) * -0.72);
+      const s = blob(spotM, 0.2, 0.2, 0.06, p.x, p.y, p.z, sh);
+      s.lookAt(p.clone().multiplyScalar(2));
+    }
+    // cream belly plate in front of the shell rim
+    blob(C(d.belly), 0.6, 0.62, 0.3, 0, 0.66, 0.42, bodyG);
+  }
   if (d.spout) {
     const sp = group(headG, 0, HR[1] * 0.98, -0.05);
     const drops = [[0, 0.25, 0.09], [-0.18, 0.42, 0.07], [0.18, 0.42, 0.07], [0, 0.5, 0.08], [-0.3, 0.28, 0.06], [0.3, 0.28, 0.06]]
@@ -518,7 +509,7 @@ export function buildCharacter(id) {
   const hHead = capsule(COMMON.cream, 0.14, 0.26, hammer); hHead.rotation.z = Math.PI / 2; hHead.position.set(0, -0.52, 0);
   hammer.userData.s = 0;
 
-  const topY = d.headY + HR[1] + (d.eyeStalks ? 0.75 : 0.45);
+  const topY = d.headY + HR[1] + (d.ears === 'bunny' ? 1.0 : d.eyeStalks ? 0.75 : 0.45);
   const cloud = group(root, -0.95, Math.max(3.25, topY + 0.55), 0.2);
   cloud.userData.y = cloud.position.y;
   [[0, 0, 0.42], [0.42, 0.06, 0.34], [-0.42, 0.04, 0.34], [0.2, 0.28, 0.32], [-0.2, 0.26, 0.3], [0.0, -0.16, 0.34]]
@@ -548,6 +539,7 @@ export function buildCharacter(id) {
   blob(COMMON.yellow, 0.07, 0.2, 0.07, 0, 0.12, 0, bang);
   blob(COMMON.yellow, 0.07, 0.07, 0.07, 0, -0.18, 0, bang);
   bang.rotation.z = -0.3; bang.userData.s = 0;
+  if (d.ears === 'bunny') bang.position.set(HR[0] * 1.15, HR[1] * 0.6, 0.2);
 
   // laptop (Claude is writing / generating)
   const laptop = group(bodyG, 0, d.single ? 0.32 : 0.42, d.single ? HR[2] + 0.35 : 0.98);
@@ -579,7 +571,7 @@ export function buildCharacter(id) {
   blob(clay(0xf4efe9), 0.15, 0.15, 0.15, 0.52, 0.82, 0, nightcap);
   blob(COMMON.star, 0.06, 0.06, 0.02, -0.05, 0.4, 0.42, nightcap);
   nightcap.rotation.x = 0.15; nightcap.rotation.z = 0.15; nightcap.userData.s = 0;
-  if (d.eyeStalks) nightcap.position.y = HR[1] * 0.62;
+  if (d.ears === 'bunny' || d.eyeStalks) nightcap.position.y = HR[1] * 0.62;
 
   // sweat drop (something failed)
   const sweat = group(headG, -HR[0] * 0.78, HR[1] * 0.45, HR[2] * 0.45);
