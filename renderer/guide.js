@@ -15,7 +15,7 @@ frame.src = 'index.html?guide=1&scale=1&char=' + encodeURIComponent(char);
 const send = (msg) => frame.contentWindow && frame.contentWindow.postMessage(msg, '*');
 frame.addEventListener('load', () => {
   send({ type: 'muted', muted });
-  send({ type: 'sound', pack: soundPack, volume });
+  send({ type: 'sound', pack: soundPack, volume, doneSound: qs.get('doneSound') !== '0' });
   send({ type: 'state', state: 'done', text: 'Hi! Press Try it and watch me', ttl: 3500, source: 'user', quiet: true });
 });
 
@@ -62,7 +62,7 @@ const SECTIONS = [
         does: 'Gets a sweat drop, covers its cheeks, shivers a little and plays your oops sound, then goes back to thinking.', on: CLAUDE_ON,
         run: () => { send({ type: 'state', state: 'oops', text: 'Oops, that didn\'t work', ttl: 3500, then: 'thinking' }); later(7500, calm); } },
       { icon: '🎉', name: 'Claude is done', when: 'Claude finishes its turn.',
-        does: 'Cheers with sparkles and a green "Claude is done! ✓" bubble, without a sound. It waits for you: it cheers again every few seconds until you click the pet or switch back to Claude, your terminal or your editor (it gives up after 20 minutes).',
+        does: 'Cheers with sparkles, plays a happy little sound once and shows a green "Claude is done! ✓" bubble. It waits for you: it cheers again every few seconds until you click the pet or switch back to Claude, your terminal or your editor (it gives up after 20 minutes).',
         on: 'Works with Claude Code once connected, and with notifications from the Claude app or claude.ai in your browser.',
         run: () => send({ type: 'state', state: 'done', text: 'Claude is done! ✓', sticky: true }) },
     ],
@@ -88,7 +88,7 @@ const SECTIONS = [
         run: () => { showAgenda(true); later(12000, () => showAgenda(false)); } },
       { icon: '⬆️', name: 'A new version is ready', when: 'Desk Pet finds an update (it checks every few hours).',
         does: 'Holds up its phone saying "New version! Click me to update". Click the pet to install it now, or it installs by itself next time you step away.',
-        run: () => send({ type: 'notify', app: 'Desk Pet', title: 'New version 2.9.0!', body: 'Click me to update', ttl: 9000 }) },
+        run: () => send({ type: 'notify', app: 'Desk Pet', title: 'New version 2.9.1!', body: 'Click me to update', ttl: 9000 }) },
     ],
   },
   {
@@ -141,7 +141,7 @@ const SECTIONS = [
         does: 'Cheers and says hi. Try the menu under the pet here to meet them all.',
         on: SETTINGS + 'Character.', run: () => setChar(CHARACTERS[(CHARACTERS.findIndex((c) => c.id === char) + 1) % CHARACTERS.length].id) },
       { icon: '🔔', name: 'Pick a sound', when: 'You choose how the pet sounds: Chimes, Cute squeaks, Retro 8-bit, Soft bells or Alien chatter.',
-        does: 'The pet makes a sound when Claude needs you, when something fails, and for notifications and reminders. "Claude is done" stays quiet. Try it plays the next pack.',
+        does: 'The pet makes a sound when Claude needs you, when Claude is done, when something fails, and for notifications and reminders. You can turn off just the "Claude is done" sound there too. Try it plays the next pack.',
         on: SETTINGS + 'Sound, or Volume and preview… for a volume slider and ▶ buttons.',
         run: () => {
           setPack(PACKS[(PACKS.findIndex(([id]) => id === soundPack) + 1) % PACKS.length][0]);

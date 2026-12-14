@@ -6,18 +6,20 @@ const PACKS = [
   { icon: '🎐', id: 'bells', name: 'Soft bells', blurb: 'Low, ringing and calm' },
   { icon: '👽', id: 'alien', name: 'Alien chatter', blurb: 'A little alien talking to you' },
 ];
-const MOMENTS = [['asking', 'Needs you'], ['oops', 'Oops'], ['notify', 'Notification']];
+const MOMENTS = [['asking', 'Needs you'], ['done', 'Done'], ['oops', 'Oops'], ['notify', 'Notification']];
 
 const on = document.getElementById('on');
 const onLabel = document.getElementById('on-label');
+const done = document.getElementById('done');
 const vol = document.getElementById('volume');
 const volOut = document.getElementById('vol-out');
 const packsEl = document.getElementById('packs');
-let cur = { muted: false, pack: 'chimes', volume: 0.5 };
+let cur = { muted: false, pack: 'chimes', volume: 0.5, doneSound: true };
 
 function render() {
   on.checked = !cur.muted;
   onLabel.textContent = cur.muted ? 'Off' : 'On';
+  done.checked = cur.doneSound !== false;
   document.body.classList.toggle('muted', cur.muted);
   vol.value = Math.round(cur.volume * 100);
   volOut.textContent = vol.value + '%';
@@ -57,10 +59,14 @@ for (const p of PACKS) {
   packsEl.append(card);
 }
 
+done.addEventListener('change', () => {
+  cur.doneSound = done.checked; window.sounds.set({ doneSound: cur.doneSound }); render();
+  if (cur.doneSound) window.sounds.preview(cur.pack, 'done');
+});
 on.addEventListener('change', () => { cur.muted = !on.checked; window.sounds.set({ muted: cur.muted }); render(); });
 vol.addEventListener('input', () => { cur.volume = vol.value / 100; window.sounds.set({ volume: cur.volume }); render(); });
 // a short sample when you let go, so you can hear the new level
 vol.addEventListener('change', () => window.sounds.preview(cur.pack, 'notify'));
 
-window.sounds.get().then((s) => { if (s) cur = s; render(); });
+window.sounds.get().then((s) => { if (s) cur = { ...cur, ...s }; render(); });
 render();

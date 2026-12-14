@@ -59,6 +59,7 @@ function hideBubble() { bubble.classList.add('hidden'); }
 let muted = false;
 let volume = 0.5;          // 0..1 from the volume slider; 0.5 is how loud the pet has always been
 let soundPack = 'chimes';
+let doneSound = qs.get('doneSound') !== '0';   // the "Claude is done" sound, on unless switched off
 let actx = null;
 // notes are [frequency, start, length, glide-to frequency]
 function chime(notes, type = 'sine', vol = 0.08, force = false) {
@@ -80,29 +81,33 @@ function chime(notes, type = 'sine', vol = 0.08, force = false) {
     });
   } catch {}
 }
-// sound packs: the same for every character. "Claude is done" stays quiet.
+// sound packs: the same for every character. "done" plays once when Claude finishes (it can be switched off on its own).
 const PACKS = {
   chimes: {
     asking: [[[880, 0], [1175, 0.14, 0.4]], 'triangle', 0.09],
     notify: [[[1318, 0, 0.18], [1568, 0.09, 0.3]], 'sine', 0.07],
     oops: [[[523, 0, 0.18], [415, 0.12, 0.3]], 'triangle', 0.05],
+    done: [[[784, 0, 0.2], [988, 0.11, 0.2], [1319, 0.22, 0.45]], 'sine', 0.07],
   },
   squeaks: {
     asking: [[[1100, 0, 0.13, 1700], [1300, 0.16, 0.18, 2100]], 'sine', 0.08],
     notify: [[[1400, 0, 0.12, 2000], [1700, 0.1, 0.12, 2400]], 'sine', 0.065],
     oops: [[[1000, 0, 0.32, 520]], 'sine', 0.07],
+    done: [[[900, 0, 0.1, 1500], [1200, 0.12, 0.1, 1900], [1500, 0.24, 0.2, 2600]], 'sine', 0.065],
   },
   retro: {
     asking: [[[659, 0, 0.08], [880, 0.08, 0.08], [1319, 0.16, 0.22]], 'square', 0.03],
     notify: [[[1047, 0, 0.07], [1568, 0.07, 0.16]], 'square', 0.025],
     oops: [[[392, 0, 0.11], [330, 0.11, 0.11], [262, 0.22, 0.26]], 'square', 0.028],
+    done: [[[523, 0, 0.07], [659, 0.07, 0.07], [784, 0.14, 0.07], [1047, 0.21, 0.24]], 'square', 0.025],
   },
   // lp's alien voice: short clips cut from a Pixabay sound (Pixabay Content License)
-  alien: { files: { asking: 'sounds/alien-asking.mp3', notify: 'sounds/alien-notify.mp3', oops: 'sounds/alien-oops.mp3' } },
+  alien: { files: { asking: 'sounds/alien-asking.mp3', notify: 'sounds/alien-notify.mp3', oops: 'sounds/alien-oops.mp3', done: 'sounds/alien-done.mp3' } },
   bells: {
     asking: [[[523, 0, 1.0], [784, 0.2, 1.3]], 'sine', 0.085],
     notify: [[[659, 0, 0.9], [988, 0.14, 1.1]], 'sine', 0.07],
     oops: [[[440, 0, 0.8], [349, 0.22, 1.0]], 'sine', 0.065],
+    done: [[[523, 0, 0.9], [659, 0.16, 1.0], [784, 0.32, 1.3]], 'sine', 0.06],
   },
 };
 function playClip(src, force) {
@@ -118,11 +123,13 @@ function playSound(moment, pack = soundPack, force = false) {
 function setSound(msg) {
   if (msg.pack && PACKS[msg.pack]) soundPack = msg.pack;
   if (typeof msg.volume === 'number') volume = Math.max(0, Math.min(1, msg.volume));
+  if (typeof msg.doneSound === 'boolean') doneSound = msg.doneSound;
 }
 const SOUNDS = {
   asking: () => playSound('asking'),
   notify: () => playSound('notify'),
   oops: () => playSound('oops'),
+  done: () => doneSound && playSound('done'),
 };
 
 // ------------------------------------------------------------------
@@ -163,7 +170,7 @@ function userState() {
 function revertToBase() { setState(userState(), { source: 'user' }); }
 
 let sticky = false;      // a 'done' that waits for you
-function setState(next, { text, ttl, alert, then, source: src, sticky: stick } = {}) {
+function setState(next, { text, ttl, alert, then, source: src, sticky: stick, quiet } = {}) {
   src = src || 'claude';
   // Claude going quiet hands the pet back to whatever you're doing
   if (src === 'claude' && next === 'idle' && !text) { next = userState(); src = 'user'; }
@@ -182,6 +189,8 @@ function setState(next, { text, ttl, alert, then, source: src, sticky: stick } =
   if (text && next !== 'thinking') showBubble({ text, kind: alert ? 'alert' : next === 'oops' ? 'oops' : sticky ? 'done' : '' });
   if (next === 'asking' && alert) SOUNDS.asking();
   if (next === 'oops') SOUNDS.oops();
+  // once when Claude finishes (the waiting 'done'): not for the pet's other cheers, not when it comes back after a notification
+  if (sticky && !quiet) SOUNDS.done();
   if (ttl) revertTimer = setTimeout(() => (then ? setState(then) : revertToBase()), ttl);
   // a waiting 'done' gives up after 20 minutes
   if (sticky) revertTimer = setTimeout(revertToBase, 20 * 60 * 1000);

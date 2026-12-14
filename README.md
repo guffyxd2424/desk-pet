@@ -5,7 +5,7 @@ Pick from 8 characters: red panda, duck, crab, turtle, rabbit, otter, whale and 
 
 Right-click the pet → **How your pet reacts…** to see every reaction below on a live pet, with a **Try it** button for each.
 
-Right-click → **Pet settings → Sound** to pick a sound (Chimes, Cute squeaks, Retro 8-bit, Soft bells or Alien chatter) or open **Volume and preview…** for a volume slider and ▶ buttons to hear each one. The pet makes a sound when Claude needs you, when something fails, and for notifications and reminders.
+Right-click → **Pet settings → Sound** to pick a sound (Chimes, Cute squeaks, Retro 8-bit, Soft bells or Alien chatter) or open **Volume and preview…** for a volume slider and ▶ buttons to hear each one. The pet makes a sound when Claude needs you, when Claude is done, when something fails, and for notifications and reminders. **Sound when Claude is done** in the same menu turns off just that one.
 
 | When…                         | your pet…                                                     |
 |-------------------------------|---------------------------------------------------------------|
@@ -20,7 +20,7 @@ Right-click → **Pet settings → Sound** to pick a sound (Chimes, Cute squeaks
 | Claude runs commands          | wears a hard hat and taps a hammer                            |
 | Claude needs your answer      | waves, bounces, shows "!" and plays your sound               |
 | something failed              | gets a sweat drop and covers its cheeks                       |
-| Claude is done                | cheers with sparkles and a green "Claude is done! ✓" bubble that waits until you click the pet or switch back to Claude |
+| Claude is done                | cheers with sparkles, plays a happy sound once and shows a green "Claude is done! ✓" bubble that waits until you click the pet or switch back to Claude |
 | a notification arrives        | holds up a phone with the app, sender and message             |
 | a calendar event or timed to-do is 30 min away | holds up its phone with the thing, time and place (stays up for 5 minutes or until you click) |
 | a to-do with only a date is due | holds up its phone with 📌 Tomorrow (from 4 PM the day before) and 📌 Today (in the morning) |
