@@ -21,7 +21,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q nsis zip
+          # a third-party apt source on the runner (packages.microsoft.com) can fail and stop the update; we only need Ubuntu's packages
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          sudo apt-get update -q || true
+          sudo apt-get install -y -q nsis zip
+          makensis -VERSION
           TAG=$(gh release list --repo indygreg/apple-platform-rs --limit 40 --json tagName -q '[.[] | select(.tagName | startswith("apple-codesign/"))][0].tagName')
           gh release download "$TAG" --repo indygreg/apple-platform-rs --pattern '*x86_64-unknown-linux-musl.tar.gz' --dir /tmp/rc
           tar xzf /tmp/rc/*.tar.gz -C /tmp/rc
