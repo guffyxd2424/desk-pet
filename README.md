@@ -26,7 +26,8 @@ Right-click → **Pet settings → Sound** to pick a sound (Chimes, Cute squeaks
 | a to-do with only a date is due | holds up its phone with 📌 Tomorrow (from 4 PM the day before) and 📌 Today (in the morning) |
 | your computer starts, or you click a calm pet | shows Today's card, a sticky note with today's things and what's tomorrow |
 | the focus timer is running    | shows a red countdown ring above its head and types on its laptop with you |
-| the focus timer runs out      | plays a kitchen-timer ding, cheers, stretches, and asks "Done with …?" if you picked a to-do |
+| the focus time runs out       | plays a kitchen-timer ding and does a quick cheer             |
+| you're on a timer break       | the ring turns green and it stretches and sways               |
 | a new version is ready        | holds up its phone saying "Click me to update"                |
 | it's 10 PM – 6 AM             | wears a nightcap, droopy eyes, yawns, naps sooner             |
 | nothing happens for a while   | small fidgets (wave, stretch, hop), then naps                 |
@@ -73,13 +74,12 @@ What you'll see:
 - Things from the last 14 days that you never crossed out carry over to today as **Overdue**. Rows marked done in the sheet are skipped.
 
 ## Focus timer
-Right-click the pet → **🍅 Focus timer** and pick **Focus 15, 25, 30, 45, 60 or 90 min**, or press **Ctrl+Alt+P** (**⌘⌥P** on a Mac) anywhere to start the length you used last.
+Right-click the pet → **🍅 Focus timer → Start focus**, or press **Ctrl+Alt+P** (**⌘⌥P** on a Mac) anywhere.
 
-- **The ring** above the pet's head counts down. Click it, or press the shortcut, to pause and resume. **Stop** is in the menu.
-- **Focus on a to-do:** pick one of today's things. When the time is up the pet asks "Done with …?" and **Yes ✓** crosses it off your list.
-- **When the time is up** the pet dings, cheers and has a good stretch.
-- **Do not disturb:** while the timer runs, calendar and to-do reminders wait, and so does the "Claude is done" sound. Meetings starting within 10 minutes still come through. Phone notifications aren't held. Turn this off with **Hold reminders while I focus**.
-- **Tomatoes:** every finished timer adds a 🍅 to today's count in the menu, with your streak of days in a row.
+- **The ring** above the pet's head counts down: red while you focus, green on breaks. Click it, or press the shortcut, to pause and resume. When something is lined up it shows ▶: click it to start. **Skip** and **Stop** are in the menu.
+- **While you focus** the pet types on its laptop. **When time's up** it dings and does a quick cheer. **On breaks** it stretches.
+- **Timer settings…** (in the same menu) sets the minutes for Focus, Short break and Long break, whether breaks and the next focus round start by themselves, and how many focus rounds come before a long break. Classic is 25 / 5 / 15, long break after 4.
+- **Do not disturb:** while you focus, calendar and to-do reminders wait for your break, and so does the "Claude is done" sound. Meetings starting within 10 minutes still come through. Phone notifications aren't held. Turn it off in Timer settings with **Hold reminders while I focus**.
 
 ## How it works
 - **Claude Code**: "Connect" adds small hooks to `%USERPROFILE%\.claude\settings.json` (a backup is saved as `settings.json.before-redpanda.bak`). Each hook sends the event to the pet on `127.0.0.1:47823`, your own computer only.

@@ -1,0 +1,7 @@
+// for the Timer settings window: read and change the focus timer's settings
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('timer', {
+  get: () => ipcRenderer.invoke('timer:get'),
+  set: (patch) => ipcRenderer.send('timer:set', patch),
+  onUpdate: (fn) => ipcRenderer.on('timer:update', (_e, snap) => fn(snap)),
+});

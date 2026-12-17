@@ -38,7 +38,8 @@
       "sheets.js",
       "pomodoro.js",
       "todo-preload.js",
-      "sounds-preload.js"
+      "sounds-preload.js",
+      "timer-preload.js"
     ],
     "win": {
       "target": [

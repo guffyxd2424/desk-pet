@@ -1,50 +1,58 @@
-// The focus timer: one countdown at a time, kept in the main process so the menu, the shortcut and
-// the pet all see the same clock. No breaks or rounds: pick how many minutes, and it counts down.
-// Phases: idle (no timer) and focus.
-const DEFAULTS = { focus: 25, dnd: true };
-const CHOICES = [15, 25, 30, 45, 60, 90];
+// The focus timer, kept in the main process so the menu, the shortcut, the ring and the Timer settings
+// window all see the same clock. Focus, then a short break, and a long break after every few focus
+// rounds. Breaks and the next focus round can start by themselves, or wait for you (the default).
+// phase: idle (no timer) | focus | short | long; waiting: that phase is lined up but not started yet.
+const DEFAULTS = { focus: 25, short: 5, long: 15, rounds: 4, autoBreak: false, autoFocus: false, dnd: true };
+const LIMITS = { focus: [1, 180], short: [1, 60], long: [1, 90], rounds: [1, 12] };
 const MIN = 60 * 1000;
 
-const pad = (n) => String(n).padStart(2, '0');
-const dayKey = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-
 class Pomodoro {
-  // settings.pomo holds the last length and the reminder setting, settings.pomoDays the count per day
-  // onChange(status) after every change; onEvent(name, status) for start, focus-end, stop
+  // settings.pomo holds the timer settings
+  // onChange(status) after every change; onEvent(name, status) for start, focus-end, break-end, stop
   constructor({ settings, save = () => {}, onChange = () => {}, onEvent = () => {}, now = () => Date.now() }) {
     Object.assign(this, { settings, save, onChange, onEvent, now });
-    const old = settings.pomo || {};
-    settings.pomo = { focus: old.focus || DEFAULTS.focus, dnd: old.dnd !== undefined ? old.dnd : DEFAULTS.dnd };
-    settings.pomoDays = settings.pomoDays || {};
+    settings.pomo = { ...DEFAULTS, ...(settings.pomo || {}) };
     this.phase = 'idle';
+    this.waiting = false;
     this.endsAt = 0;
     this.pausedLeft = 0;    // ms left while paused, 0 when running
     this.total = 0;
-    this.task = null;       // { key, title } of the to-do being worked on
+    this.done = 0;          // focus rounds finished since the last long break
     this.timer = setInterval(() => this.tick(), 1000);
   }
   get cfg() { return this.settings.pomo; }
   stopTicking() { clearInterval(this.timer); }
 
-  get running() { return this.phase === 'focus'; }
-  get focusing() { return this.running && !this.pausedLeft; }
+  get running() { return this.phase !== 'idle' && !this.waiting; }
+  get onBreak() { return this.phase === 'short' || this.phase === 'long'; }
+  get focusing() { return this.phase === 'focus' && this.running && !this.pausedLeft; }
   get paused() { return this.running && this.pausedLeft > 0; }
-  left() { return this.pausedLeft || Math.max(0, this.endsAt - this.now()); }
+  left() { return this.running ? this.pausedLeft || Math.max(0, this.endsAt - this.now()) : 0; }
+  mins(phase = this.phase) { return this.cfg[phase] || this.cfg.focus; }
 
   status() {
-    return { phase: this.phase, endsAt: this.endsAt, left: this.running ? this.left() : 0, total: this.total, paused: this.paused, task: this.task, today: this.todayCount(), streak: this.streak() };
+    return {
+      phase: this.phase, waiting: this.waiting, endsAt: this.endsAt, left: this.left(), total: this.total,
+      paused: this.paused, round: this.done + 1, rounds: this.cfg.rounds, next: this.waiting ? this.mins() : 0,
+    };
   }
 
-  // start a countdown; mins defaults to the last length used, a to-do is optional
-  start({ mins, task } = {}) {
-    const m = Math.round(+mins);
-    if (m >= 1 && m <= 180) { this.cfg.focus = m; this.save(); }
-    this.task = task || null;
-    this.phase = 'focus';
-    this.total = this.cfg.focus * MIN;
+  // run a phase now
+  run(phase) {
+    this.phase = phase; this.waiting = false;
+    this.total = this.mins(phase) * MIN;
     this.endsAt = this.now() + this.total;
     this.pausedLeft = 0;
+  }
+  // line a phase up: it runs now if its auto-start is on, otherwise it waits for you
+  next(phase, auto) {
+    if (auto) return this.run(phase);
+    this.phase = phase; this.waiting = true; this.endsAt = 0; this.pausedLeft = 0; this.total = 0;
+  }
+
+  // start a focus round, or whatever is lined up
+  start() {
+    this.run(this.waiting && this.onBreak ? this.phase : 'focus');
     this.onEvent('start', this.status());
     this.onChange(this.status());
   }
@@ -64,42 +72,50 @@ class Pomodoro {
     if (!this.running) return this.start();
     return this.paused ? this.resume() : this.pause();
   }
-  reset() { this.phase = 'idle'; this.endsAt = 0; this.pausedLeft = 0; this.total = 0; }
+  // focus → its break (a skipped round earns no tomato); break → the next focus round
+  skip() {
+    if (this.phase === 'focus' && this.running) this.toBreak();
+    else if (this.onBreak) { this.next('focus', this.cfg.autoFocus); }
+    else return;
+    this.onChange(this.status());
+  }
   stop() {
-    if (!this.running) return;
-    this.reset(); this.task = null;
+    if (this.phase === 'idle') return;
+    this.phase = 'idle'; this.waiting = false; this.endsAt = 0; this.pausedLeft = 0; this.total = 0; this.done = 0;
     this.onEvent('stop', this.status());
     this.onChange(this.status());
   }
+
+  toBreak() {
+    this.done++;
+    const long = this.done >= this.cfg.rounds;
+    if (long) this.done = 0;
+    this.next(long ? 'long' : 'short', this.cfg.autoBreak);
+  }
   tick() {
     if (!this.running || this.paused || this.now() < this.endsAt) return;
-    const task = this.task, total = this.total;
-    this.addTomato();
-    this.reset(); this.task = null;
-    this.onEvent('focus-end', { ...this.status(), task, total });
+    if (this.phase === 'focus') {
+      const total = this.total;
+      this.toBreak();
+      this.onEvent('focus-end', { ...this.status(), total });
+    } else {
+      this.next('focus', this.cfg.autoFocus);
+      this.onEvent('break-end', this.status());
+    }
     this.onChange(this.status());
   }
-  setDnd(on) { this.cfg.dnd = !!on; this.save(); this.onChange(this.status()); }
 
-  // ---- tomatoes ----
-  addTomato() {
-    const d = this.settings.pomoDays;
-    const k = dayKey(new Date(this.now()));
-    d[k] = (d[k] || 0) + 1;
-    const old = dayKey(addDays(new Date(this.now()), -400));
-    for (const key of Object.keys(d)) if (key < old) delete d[key];
+  // patch from the Timer settings window; bad numbers are ignored
+  setSettings(patch = {}) {
+    for (const k of Object.keys(LIMITS)) {
+      if (patch[k] == null) continue;
+      const v = Math.round(+patch[k]);
+      if (v >= LIMITS[k][0] && v <= LIMITS[k][1]) this.cfg[k] = v;
+    }
+    for (const k of ['autoBreak', 'autoFocus', 'dnd']) if (typeof patch[k] === 'boolean') this.cfg[k] = patch[k];
     this.save();
-  }
-  todayCount() { return this.settings.pomoDays[dayKey(new Date(this.now()))] || 0; }
-  // days in a row with at least one, counting today if it has one, otherwise up to yesterday
-  streak() {
-    const d = this.settings.pomoDays;
-    let day = new Date(this.now());
-    if (!d[dayKey(day)]) day = addDays(day, -1);
-    let n = 0;
-    while (d[dayKey(day)]) { n++; day = addDays(day, -1); }
-    return n;
+    this.onChange(this.status());
   }
 }
 
-module.exports = { Pomodoro, CHOICES, DEFAULTS, dayKey };
+module.exports = { Pomodoro, DEFAULTS, LIMITS };
