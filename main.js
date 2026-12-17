@@ -2,7 +2,7 @@
 // - transparent always-on-top window in the bottom-right corner
 // - local HTTP endpoint (127.0.0.1 only) that Claude Code hooks post to
 // - watcher for Windows notifications (includes phone notifications mirrored by Phone Link)
-const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain, shell, clipboard, net, dialog, powerMonitor } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain, shell, clipboard, net, dialog, powerMonitor, globalShortcut } = require('electron');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
@@ -15,6 +15,7 @@ const { Updater } = require('./updater');
 const { normalizeUrl, googleIcalUrl } = require('./calendar');
 const { TodoHub } = require('./todo');
 const sheets = require('./sheets');
+const { Pomodoro, PRESETS, CHOICES } = require('./pomodoro');
 
 const PORT = 47823;
 const CHARACTERS = [['redpanda', 'Red panda'], ['duck', 'Duck'], ['crab', 'Crab'], ['turtle', 'Turtle'], ['rabbit', 'Rabbit'], ['otter', 'Otter'], ['whale', 'Whale'], ['koala', 'Koala']];
@@ -22,7 +23,7 @@ const PREVIEWS = {
   idle: ['Idle', ''], thinking: ['Thinking', ''], working: ['Working (running commands)', 'Running npm test'],
   writing: ['Writing (generating)', 'Writing main.js'], reading: ['Reading / searching', 'Reading notes.md'],
   asking: ['Needs your answer', 'Need your answer!'], done: ['Done', 'All done!'], oops: ['Oops (something failed)', 'Oops, that didn\'t work'],
-  sleeping: ['Sleeping', ''],
+  sleeping: ['Sleeping', ''], stretching: ['Stretching (Pomodoro break)', ''],
 };
 const WIN_W = 300;
 const WIN_H = 360;
@@ -36,6 +37,7 @@ let updateOfferedAt = 0;
 let userAway = false;
 let todo = null;
 let todoError = '';
+let pomo = null;
 
 const settingsPath = () => path.join(app.getPath('userData'), 'pet-settings.json');
 let settings = { corner: 'bottom-right', watchNotifications: true, scale: 0.5, muted: false, soundPack: 'chimes', volume: 0.5, doneSound: true, character: 'redpanda', sleepyAtNight: true, followMe: true, calendarUrls: [], calendarLeadMin: 30, todoSources: [], todoMarks: {}, todoReminded: {}, v: 2 };
@@ -159,7 +161,18 @@ ipcMain.on('pet-clicked', (_e, petState) => {
   // clicking the pet while the "update ready" bubble is up installs it
   if (updater && updater.ready && Date.now() - updateOfferedAt < 9000) return updater.install();
   // a click on a calm pet shows (or hides) today's list, once something is linked
+  // a break is over and the pet is waiting: a click starts the next focus round
+  if (pomo && pomo.phase === 'ready') return pomo.start();
   if (todo && todo.sources().length && (petState === 'idle' || petState === 'sleeping')) toggleAgenda();
+});
+// the ring above the pet's head: a click pauses or resumes (or starts the next round)
+ipcMain.on('pomo-ring', () => { if (pomo) pomo.toggle(); });
+// "Done with this task?" at the end of a focus round
+ipcMain.on('pomo-answer', (_e, key, done) => {
+  if (!done || !todo || typeof key !== 'string') return;
+  const it = todo.items().find((x) => x.key === key || x.keys.includes(key));
+  if (it && !it.mark) todo.mark(key);
+  send({ type: 'state', state: 'done', text: 'Ticked off! ✓', ttl: 3000, source: 'user' });
 });
 
 function offerUpdate(u) {
@@ -294,12 +307,34 @@ async function fetchLink(url, kind = sheets.linkKind(url)) {
 // reminders that arrive together are shown one after another
 const remindQueue = [];
 let remindBusyUntil = 0;
-function remind(n) { remindQueue.push(n); pumpReminders(); }
+// While you focus (and "Hold reminders while I focus" is on), reminders wait for your break, except
+// things that start within SOON_MS: those still come straight away.
+const SOON_MS = 10 * 60 * 1000;
+const heldReminders = [];
+const holding = () => !!(pomo && pomo.focusing && pomo.cfg.dnd);
+function remind(n) {
+  if (holding() && !(n.start && n.start - Date.now() <= SOON_MS)) { heldReminders.push(n); return; }
+  remindQueue.push(n); pumpReminders();
+}
+// a held reminder's "In 30 min" is out of date by the time it shows
+function freshReminder(n) {
+  if (!n.start) return n;
+  const mins = Math.round((n.start - Date.now()) / 60000);
+  const icon = (n.app || '').split(' ')[0];
+  return { ...n, app: icon + (mins > 0 ? ' In ' + mins + ' min' : mins === 0 ? ' Now' : ' Started ' + -mins + ' min ago') };
+}
+function releaseReminders(all) {
+  for (let i = 0; i < heldReminders.length; i++) {
+    const n = heldReminders[i];
+    if (all || (n.start && n.start - Date.now() <= SOON_MS)) { remindQueue.push(freshReminder(n)); heldReminders.splice(i--, 1); }
+  }
+  pumpReminders();
+}
 function pumpReminders() {
   if (!remindQueue.length) return;
   const wait = remindBusyUntil - Date.now();
   if (wait > 0) { setTimeout(pumpReminders, wait + 50); return; }
-  const n = remindQueue.shift();
+  const n = freshReminder(remindQueue.shift());
   send({ type: 'notify', ...n });
   remindBusyUntil = Date.now() + 12000;
   if (remindQueue.length) setTimeout(pumpReminders, 12050);
@@ -562,6 +597,60 @@ ipcMain.on('sound:preview', (e, pack, moment) => {
   send({ type: 'playSound', pack, moment });
 });
 
+// ---------- Pomodoro timer ----------
+const POMO_KEY = 'CommandOrControl+Alt+P';
+const POMO_KEY_LABEL = IS_MAC ? '⌘⌥P' : 'Ctrl+Alt+P';
+const mmss = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function sendPomo(st = pomo.status()) { send({ type: 'pomo', ...st, dnd: holding() }); }
+function startPomodoro() {
+  pomo = new Pomodoro({
+    settings, save: saveSettings,
+    onChange: (st) => { sendPomo(st); if (!holding()) releaseReminders(true); },
+    onEvent: (name, st) => send({ type: 'pomoEvent', name, status: { ...st, short: settings.pomo.short, long: settings.pomo.long, focus: settings.pomo.focus } }),
+  });
+  // meetings starting soon get through even while you focus
+  setInterval(() => { if (heldReminders.length) releaseReminders(!holding()); }, 15000);
+  try { if (!globalShortcut.register(POMO_KEY, () => pomo.toggle())) console.error('[pomo] shortcut is taken'); } catch (e) { console.error('[pomo]', e.message); }
+}
+// today's things that aren't crossed out yet, to pick one to focus on
+function pomoTasks() {
+  if (!todo || !todo.sources().length) return [];
+  const s = todo.snapshot();
+  return [...s.overdue, ...s.today].filter((it) => !it.mark).slice(0, 12);
+}
+function pomoMenu() {
+  const st = pomo.status();
+  const c = settings.pomo;
+  const lengths = (k, label, unit) => ({ label: label + ': ' + c[k] + unit, submenu: CHOICES[k].map((v) => ({ label: v + unit, type: 'radio', checked: c[k] === v, click: () => pomo.setLengths({ [k]: v }) })) });
+  const preset = pomo.preset();
+  const items = [];
+  const taskItems = pomoTasks().map((it) => ({ label: short(it.title, 40) + (it.start ? '  ' + clockTime(new Date(it.start)) : ''), click: () => pomo.start({ key: it.key, title: it.title }) }));
+  if (st.phase === 'idle' || st.phase === 'ready') {
+    items.push({ label: (st.phase === 'ready' ? 'Start next round' : 'Start focus') + ' (' + c.focus + ' min)', accelerator: POMO_KEY, registerAccelerator: false, click: () => pomo.start(st.phase === 'ready' ? undefined : null) });
+    items.push({ label: 'Focus on a to-do', enabled: taskItems.length > 0, submenu: taskItems.length ? taskItems : [{ label: 'Nothing left for today', enabled: false }] });
+    if (st.phase === 'ready') items.push({ label: 'Stop the timer', click: () => pomo.stop() });
+  } else {
+    const what = st.phase === 'focus' ? '🍅 Focus' : st.phase === 'long' ? '☕ Long break' : '☕ Break';
+    items.push({ label: what + ' · ' + mmss(st.left) + ' left' + (st.paused ? ' (paused)' : '') + ' · round ' + st.round + ' of ' + st.rounds, enabled: false });
+    if (st.task) items.push({ label: 'On: ' + short(st.task.title, 40), enabled: false });
+    items.push(st.paused ? { label: 'Resume', accelerator: POMO_KEY, registerAccelerator: false, click: () => pomo.resume() } : { label: 'Pause', accelerator: POMO_KEY, registerAccelerator: false, click: () => pomo.pause() });
+    items.push({ label: st.phase === 'focus' ? 'Skip to break' : 'Skip break', click: () => pomo.skip() });
+    items.push({ label: 'Stop the timer', click: () => pomo.stop() });
+  }
+  items.push({ type: 'separator' });
+  items.push({ label: 'Today: ' + (st.today ? '🍅'.repeat(Math.min(st.today, 8)) + (st.today > 8 ? ' ' + st.today : '') : 'no tomatoes yet') + (st.streak > 1 ? ' · ' + st.streak + '-day streak 🔥' : ''), enabled: false });
+  items.push({ type: 'separator' });
+  items.push({ label: 'Timer lengths', submenu: [
+    ...PRESETS.map(([id, label, v]) => ({ label, type: 'radio', checked: preset === id, click: () => pomo.setLengths(v) })),
+    { label: 'Custom', type: 'radio', checked: preset === 'custom', enabled: false },
+    { type: 'separator' },
+    lengths('focus', 'Focus', ' min'), lengths('short', 'Break', ' min'), lengths('long', 'Long break', ' min'),
+    { label: 'Long break after: ' + c.rounds + ' rounds', submenu: CHOICES.rounds.map((v) => ({ label: v + ' rounds', type: 'radio', checked: c.rounds === v, click: () => pomo.setLengths({ rounds: v }) })) },
+  ] });
+  items.push({ label: 'Hold reminders while I focus', type: 'checkbox', checked: c.dnd, click: (mi) => pomo.setLengths({ dnd: mi.checked }) });
+  return items;
+}
+
 // ---------- tray ----------
 function trayIcon() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png'));
@@ -575,6 +664,8 @@ function buildMenu() {
   return Menu.buildFromTemplate([
     { label: 'Desk Pet', enabled: false },
     { label: 'How your pet reacts…', click: openGuide },
+    { type: 'separator' },
+    { label: pomo && pomo.running ? (pomo.phase === 'focus' ? '🍅 Focus ' : '☕ Break ') + mmss(pomo.left()) + (pomo.paused ? ' (paused)' : '') : '🍅 Pomodoro timer', submenu: pomo ? pomoMenu() : [] },
     { type: 'separator' },
     { label: hookState.installed ? 'Claude Code hooks: installed ✓' : 'Connect to Claude Code (install hooks)', click: () => {
         const r = hooks.install(PORT);
@@ -685,6 +776,7 @@ app.whenReady().then(() => {
   if (IS_MAC && app.dock) app.dock.hide();
   createWindow();
   createTray();
+  startPomodoro();
   startServer();
   if (settings.watchNotifications) startWatcher();
   // after the hello bubble, so a reminder that's already due isn't hidden by it
@@ -702,10 +794,12 @@ app.whenReady().then(() => {
     sendSound();
     send({ type: 'character', id: settings.character });
     send({ type: 'night', enabled: settings.sleepyAtNight });
+    sendPomo();
     const st = hooks.status();
     send({ type: 'state', state: 'done', text: st.installed ? 'Hello!' : 'Hi! Right-click me to pick a character and connect Claude Code', ttl: st.installed ? 3000 : 9000 });
   });
 });
 
 app.on('window-all-closed', (e) => e.preventDefault());
+app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('before-quit', () => { stopWatcher(); stopTodo(); if (activity) activity.stop(); });

@@ -6,4 +6,6 @@ contextBridge.exposeInMainWorld('pet', {
   clicked: (state) => ipcRenderer.send('pet-clicked', state),
   dragStart: () => ipcRenderer.send('drag-start'),
   dragEnd: () => ipcRenderer.send('drag-end'),
+  pomoRing: () => ipcRenderer.send('pomo-ring'),
+  pomoAnswer: (key, done) => ipcRenderer.send('pomo-answer', String(key), !!done),
 });
