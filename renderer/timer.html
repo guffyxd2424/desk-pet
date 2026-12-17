@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
 <title>Timer settings</title>
 <link rel="stylesheet" href="timer.css">
 </head>
@@ -40,6 +40,11 @@
         <span class="switch"><input type="checkbox" id="autoFocus"><i></i></span></label>
       <div class="row"><span><b>Long break after</b><small>this many focus rounds</small></span>
         <span class="stepper small"><button data-for="rounds" data-d="-1" aria-label="Fewer rounds">−</button><input id="rounds" type="number" min="1" max="12" inputmode="numeric" aria-label="Rounds before a long break"><button data-for="rounds" data-d="1" aria-label="More rounds">+</button></span></div>
+      <div class="row"><span><b>Timer sound</b><small>When focus or a break ends</small></span>
+        <span class="sound"><select id="sound" aria-label="Timer sound">
+          <option value="chimes">Chimes</option><option value="squeaks">Cute squeaks</option><option value="retro">Retro 8-bit</option>
+          <option value="bells">Soft bells</option><option value="alien">Alien chatter</option><option value="silent">Silent</option>
+        </select><button id="play" class="play" aria-label="Play the timer sound">▶</button></span></div>
       <label class="row"><span><b>Hold reminders while I focus</b><small>Meetings starting in 10 minutes still come through</small></span>
         <span class="switch"><input type="checkbox" id="dnd"><i></i></span></label>
     </section>

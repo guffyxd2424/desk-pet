@@ -90,3 +90,19 @@ kbd { font: 700 12px Nunito, sans-serif; background: #fff; border-radius: 6px; p
 }
 .stop:active { transform: translateY(3px); box-shadow: 0 1px 0 #f1dccd; }
 .go:focus-visible, .stop:focus-visible { outline: 3px solid #ffc2b8; outline-offset: 2px; }
+
+/* timer sound: a little rounded dropdown and a ▶ button */
+.sound { display: flex; align-items: center; gap: 6px; flex: none; }
+.sound select {
+  -webkit-appearance: none; appearance: none; height: 34px; padding: 0 30px 0 12px; border: 0; border-radius: 17px; cursor: pointer;
+  font: 700 14px Nunito, sans-serif; color: var(--ink); background: #fff1e9 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23e2533f' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 12px center;
+  outline: none;
+}
+.sound select:focus-visible { box-shadow: 0 0 0 3px #ffc2b8; }
+.play {
+  width: 34px; height: 34px; border: 0; border-radius: 50%; cursor: pointer; background: var(--tomato); color: #fff;
+  font: 600 13px Fredoka, sans-serif; padding-left: 3px; box-shadow: 0 3px 0 var(--tomato-d); transition: transform .1s;
+}
+.play:hover { transform: scale(1.08); }
+.play:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--tomato-d); }
+.play:disabled { background: var(--off); box-shadow: none; cursor: default; transform: none; }

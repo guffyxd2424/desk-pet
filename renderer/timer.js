@@ -39,6 +39,8 @@ function show(snap) {
   showStatus();
   for (const k of NUMS) if (document.activeElement !== el(k)) el(k).value = snap[k];
   for (const k of FLAGS) el(k).checked = !!snap[k];
+  el('sound').value = snap.sound || 'chimes';
+  el('play').disabled = el('sound').value === 'silent';
 }
 function commit(k) {
   const input = el(k);
@@ -58,5 +60,7 @@ document.querySelectorAll('.stepper button').forEach((b) => b.addEventListener('
   commit(b.dataset.for);
 }));
 for (const k of FLAGS) el(k).addEventListener('change', () => api.set({ [k]: el(k).checked }));
+el('sound').addEventListener('change', () => { const v = el('sound').value; api.set({ sound: v }); el('play').disabled = v === 'silent'; if (v !== 'silent' && api.preview) api.preview(v); });
+el('play').addEventListener('click', () => { const v = el('sound').value; if (v !== 'silent' && api.preview) api.preview(v); });
 api.onUpdate(show);
 api.get().then(show);
