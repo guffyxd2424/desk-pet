@@ -26,7 +26,7 @@ Right-click → **Pet settings → Sound** to pick a sound (Chimes, Cute squeaks
 | a to-do with only a date is due | holds up its phone with 📌 Tomorrow (from 4 PM the day before) and 📌 Today (in the morning) |
 | your computer starts, or you click a calm pet | shows Today's card, a sticky note with today's things and what's tomorrow |
 | the focus timer is running    | shows a red countdown ring beside its head and types on its laptop with you |
-| the focus time runs out       | plays a kitchen-timer ding and does a quick cheer             |
+| the focus time runs out       | plays your timer sound and does a quick cheer                 |
 | you're on a timer break       | the ring turns green and it stretches and sways               |
 | a new version is ready        | holds up its phone saying "Click me to update"                |
 | it's 10 PM – 6 AM             | wears a nightcap, droopy eyes, yawns, naps sooner             |
@@ -78,7 +78,7 @@ Right-click the pet → **🍅 Focus timer → Start focus**, or press **Ctrl+Al
 
 - **The ring** beside the pet's head counts down: red while you focus, green on breaks. Click it, or press the shortcut, to pause and resume. When something is lined up it shows ▶: click it to start. **Skip** and **Stop** are in the menu.
 - **While you focus** the pet types on its laptop. **When time's up** it dings and does a quick cheer. **On breaks** it stretches.
-- **Timer settings…** (in the same menu) has a big **Start** button (Pause and Stop while it runs) and sets the minutes for Focus, Short break and Long break, whether breaks and the next focus round start by themselves, and how many focus rounds come before a long break. Classic is 25 / 5 / 15, long break after 4.
+- **Timer settings…** (in the same menu) has a big **Start** button (Pause and Stop while it runs) and sets the minutes for Focus, Short break and Long break, whether breaks and the next focus round start by themselves, and how many focus rounds come before a long break, and the **Timer sound**: any of the pet's sounds (Chimes, Cute squeaks, Retro 8-bit, Soft bells, Alien chatter) or Silent, with a ▶ to hear it. It follows the pet's sound on/off and volume. Classic is 25 / 5 / 15, long break after 4.
 - **Do not disturb:** while you focus, calendar and to-do reminders wait for your break, and so does the "Claude is done" sound. Meetings starting within 10 minutes still come through. Phone notifications aren't held. Turn it off in Timer settings with **Hold reminders while I focus**.
 
 ## How it works

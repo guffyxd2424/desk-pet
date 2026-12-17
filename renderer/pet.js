@@ -140,12 +140,9 @@ function setSound(msg) {
   if (typeof msg.volume === 'number') volume = Math.max(0, Math.min(1, msg.volume));
   if (typeof msg.doneSound === 'boolean') doneSound = msg.doneSound;
 }
-// the focus timer's own dings, the same for every sound pack
-const POMO_SOUNDS = {
-  focusEnd: [[[1568, 0, 0.5], [1568, 0.24, 0.5], [2093, 0.48, 0.9]], 'triangle', 0.06],
-  breakEnd: [[[1047, 0, 0.35], [1319, 0.14, 0.35], [1568, 0.28, 0.7]], 'sine', 0.07],
-};
-function pomoSound(which, force = false) { const s = POMO_SOUNDS[which]; if (s) chime(s[0], s[1], s[2], force); }
+// the focus timer's sound: one of the pet's sound packs (its "done" sound), picked in Timer settings,
+// for both the end of focus and the end of a break. Follows the pet's sound on/off and volume.
+function pomoSound() { if (pomo.sound !== 'silent') playSound('done', PACKS[pomo.sound] ? pomo.sound : 'chimes'); }
 const SOUNDS = {
   asking: () => playSound('asking'),
   notify: () => playSound('notify'),
@@ -292,11 +289,11 @@ function onPomoEvent(name, st) {
     // (with its sound) once the cheer is over.
     const claudeDone = (state === 'done' && sticky) || heldDone;
     heldDone = false;
-    pomoSound('focusEnd');
+    pomoSound();
     setState('done', { source: 'user' });
     revertTimer = setTimeout(() => (claudeDone ? setState('done', { text: 'Claude is done! ✓', sticky: true }) : revertToBase()), 3500);
   } else if (name === 'break-end') {
-    pomoSound('breakEnd');
+    pomoSound();
     setState('done', { source: 'user', ttl: 2500 });
   } else if (name === 'stop') {
     revertToBase();

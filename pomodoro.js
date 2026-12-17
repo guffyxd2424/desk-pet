@@ -2,7 +2,9 @@
 // window all see the same clock. Focus, then a short break, and a long break after every few focus
 // rounds. Breaks and the next focus round can start by themselves, or wait for you (the default).
 // phase: idle (no timer) | focus | short | long; waiting: that phase is lined up but not started yet.
-const DEFAULTS = { focus: 25, short: 5, long: 15, rounds: 4, autoBreak: false, autoFocus: false, dnd: true };
+const DEFAULTS = { focus: 25, short: 5, long: 15, rounds: 4, autoBreak: false, autoFocus: false, dnd: true, sound: 'chimes' };
+// the pet's own sound packs, or silent
+const SOUNDS = ['chimes', 'squeaks', 'retro', 'bells', 'alien', 'silent'];
 const LIMITS = { focus: [1, 180], short: [1, 60], long: [1, 90], rounds: [1, 12] };
 const MIN = 60 * 1000;
 
@@ -113,9 +115,10 @@ class Pomodoro {
       if (v >= LIMITS[k][0] && v <= LIMITS[k][1]) this.cfg[k] = v;
     }
     for (const k of ['autoBreak', 'autoFocus', 'dnd']) if (typeof patch[k] === 'boolean') this.cfg[k] = patch[k];
+    if (SOUNDS.includes(patch.sound)) this.cfg.sound = patch.sound;
     this.save();
     this.onChange(this.status());
   }
 }
 
-module.exports = { Pomodoro, DEFAULTS, LIMITS };
+module.exports = { Pomodoro, DEFAULTS, LIMITS, SOUNDS };

@@ -592,7 +592,7 @@ ipcMain.on('sound:preview', (e, pack, moment) => {
 // ---------- focus timer ----------
 const POMO_KEY = 'CommandOrControl+Alt+P';
 const mmss = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-function sendPomo(st = pomo.status()) { send({ type: 'pomo', ...st, dnd: holding() }); }
+function sendPomo(st = pomo.status()) { send({ type: 'pomo', ...st, dnd: holding(), sound: pomo.cfg.sound }); }
 function startPomodoro() {
   pomo = new Pomodoro({
     settings, save: saveSettings,
@@ -634,7 +634,7 @@ let timerWin = null;
 function openTimerWindow() {
   if (timerWin && !timerWin.isDestroyed()) { timerWin.show(); timerWin.focus(); return; }
   timerWin = new BrowserWindow({
-    width: 440, height: 760, minWidth: 380, minHeight: 480,
+    width: 440, height: 830, minWidth: 380, minHeight: 480,
     title: 'Timer settings', backgroundColor: '#fff4ec', autoHideMenuBar: true, show: false,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'timer-preload.js'), contextIsolation: true, sandbox: true },
@@ -650,6 +650,8 @@ const fromTimerWin = (e) => timerWin && !timerWin.isDestroyed() && e.sender === 
 const timerSnapshot = () => ({ ...pomo.cfg, status: pomo.status() });
 ipcMain.handle('timer:get', (e) => (fromTimerWin(e) && pomo ? timerSnapshot() : null));
 ipcMain.on('timer:set', (e, patch) => { if (fromTimerWin(e) && pomo && patch && typeof patch === 'object') pomo.setSettings(patch); });
+// ▶ next to the timer sound: play it once, even when the pet's sound is off
+ipcMain.on('timer:preview', (e, pack) => { if (fromTimerWin(e) && SOUND_PACKS.some(([id]) => id === pack)) send({ type: 'playSound', pack, moment: 'done' }); });
 ipcMain.on('timer:action', (e, what) => { if (!fromTimerWin(e) || !pomo) return; if (what === 'toggle') pomo.toggle(); else if (what === 'stop') pomo.stop(); });
 
 // ---------- tray ----------
