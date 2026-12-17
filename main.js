@@ -163,7 +163,7 @@ ipcMain.on('pet-clicked', (_e, petState) => {
   // a click on a calm pet shows (or hides) today's list, once something is linked
   if (todo && todo.sources().length && (petState === 'idle' || petState === 'sleeping')) toggleAgenda();
 });
-// the ring above the pet's head: a click pauses or resumes
+// the ring beside the pet's head: a click pauses or resumes
 ipcMain.on('pomo-ring', () => { if (pomo) pomo.toggle(); });
 
 
@@ -634,7 +634,7 @@ let timerWin = null;
 function openTimerWindow() {
   if (timerWin && !timerWin.isDestroyed()) { timerWin.show(); timerWin.focus(); return; }
   timerWin = new BrowserWindow({
-    width: 440, height: 640, minWidth: 380, minHeight: 480,
+    width: 440, height: 760, minWidth: 380, minHeight: 480,
     title: 'Timer settings', backgroundColor: '#fff4ec', autoHideMenuBar: true, show: false,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'timer-preload.js'), contextIsolation: true, sandbox: true },
@@ -650,6 +650,7 @@ const fromTimerWin = (e) => timerWin && !timerWin.isDestroyed() && e.sender === 
 const timerSnapshot = () => ({ ...pomo.cfg, status: pomo.status() });
 ipcMain.handle('timer:get', (e) => (fromTimerWin(e) && pomo ? timerSnapshot() : null));
 ipcMain.on('timer:set', (e, patch) => { if (fromTimerWin(e) && pomo && patch && typeof patch === 'object') pomo.setSettings(patch); });
+ipcMain.on('timer:action', (e, what) => { if (!fromTimerWin(e) || !pomo) return; if (what === 'toggle') pomo.toggle(); else if (what === 'stop') pomo.stop(); });
 
 // ---------- tray ----------
 function trayIcon() {

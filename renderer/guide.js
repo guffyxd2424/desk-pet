@@ -94,15 +94,15 @@ const SECTIONS = [
         run: () => { showAgenda(true); later(12000, () => showAgenda(false)); } },
       { icon: '⬆️', name: 'A new version is ready', when: 'Desk Pet finds an update (it checks every few hours).',
         does: 'Holds up its phone saying "New version! Click me to update". Click the pet to install it now, or it installs by itself next time you step away.',
-        run: () => send({ type: 'notify', app: 'Desk Pet', title: 'New version 2.10.1!', body: 'Click me to update', ttl: 9000 }) },
+        run: () => send({ type: 'notify', app: 'Desk Pet', title: 'New version 2.10.2!', body: 'Click me to update', ttl: 9000 }) },
     ],
   },
   {
     title: 'Focus timer',
-    intro: 'A Pomodoro-style timer: focus, then a short break, and a long break after every few rounds. A ring above the pet\'s head shows the time left; click it to pause, resume, or start what\'s next. Set the minutes in Timer settings….',
+    intro: 'A Pomodoro-style timer: focus, then a short break, and a long break after every few rounds. A ring beside the pet\'s head shows the time left; click it to pause, resume, or start what\'s next. Timer settings… has a Start button and sets the minutes.',
     items: [
       { icon: '🍅', name: 'Focusing', when: 'You start the timer from the menu or with ' + POMO_KEY + '.',
-        does: 'A red ring appears above its head and counts down. The pet types on its laptop with you the whole time.', on: POMO_ON,
+        does: 'A red ring appears beside its head and counts down. The pet types on its laptop with you the whole time.', on: POMO_ON,
         run: () => { send({ type: 'pomoEvent', name: 'start', status: pomoStatus('focus', 25) }); send({ type: 'pomo', ...pomoStatus('focus', 25), dnd: true }); } },
       { icon: '🎉', name: 'Time\'s up', when: 'The focus time runs out.',
         does: 'Plays a kitchen-timer ding and does a quick cheer. The ring turns green with ▶: click it to start your break (or turn on Auto-start breaks).', on: POMO_ON,
