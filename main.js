@@ -15,7 +15,7 @@ const { Updater } = require('./updater');
 const { normalizeUrl, googleIcalUrl } = require('./calendar');
 const { TodoHub } = require('./todo');
 const sheets = require('./sheets');
-const { Pomodoro, PRESETS, CHOICES } = require('./pomodoro');
+const { Pomodoro } = require('./pomodoro');
 
 const PORT = 47823;
 const CHARACTERS = [['redpanda', 'Red panda'], ['duck', 'Duck'], ['crab', 'Crab'], ['turtle', 'Turtle'], ['rabbit', 'Rabbit'], ['otter', 'Otter'], ['whale', 'Whale'], ['koala', 'Koala']];
@@ -23,7 +23,7 @@ const PREVIEWS = {
   idle: ['Idle', ''], thinking: ['Thinking', ''], working: ['Working (running commands)', 'Running npm test'],
   writing: ['Writing (generating)', 'Writing main.js'], reading: ['Reading / searching', 'Reading notes.md'],
   asking: ['Needs your answer', 'Need your answer!'], done: ['Done', 'All done!'], oops: ['Oops (something failed)', 'Oops, that didn\'t work'],
-  sleeping: ['Sleeping', ''], stretching: ['Stretching (Pomodoro break)', ''],
+  sleeping: ['Sleeping', ''], stretching: ['Stretching (break)', ''],
 };
 const WIN_W = 300;
 const WIN_H = 360;
@@ -161,19 +161,11 @@ ipcMain.on('pet-clicked', (_e, petState) => {
   // clicking the pet while the "update ready" bubble is up installs it
   if (updater && updater.ready && Date.now() - updateOfferedAt < 9000) return updater.install();
   // a click on a calm pet shows (or hides) today's list, once something is linked
-  // a break is over and the pet is waiting: a click starts the next focus round
-  if (pomo && pomo.phase === 'ready') return pomo.start();
   if (todo && todo.sources().length && (petState === 'idle' || petState === 'sleeping')) toggleAgenda();
 });
-// the ring above the pet's head: a click pauses or resumes (or starts the next round)
+// the ring above the pet's head: a click pauses or resumes
 ipcMain.on('pomo-ring', () => { if (pomo) pomo.toggle(); });
-// "Done with this task?" at the end of a focus round
-ipcMain.on('pomo-answer', (_e, key, done) => {
-  if (!done || !todo || typeof key !== 'string') return;
-  const it = todo.items().find((x) => x.key === key || x.keys.includes(key));
-  if (it && !it.mark) todo.mark(key);
-  send({ type: 'state', state: 'done', text: 'Ticked off! ✓', ttl: 3000, source: 'user' });
-});
+
 
 function offerUpdate(u) {
   updateOfferedAt = Date.now();
@@ -597,59 +589,67 @@ ipcMain.on('sound:preview', (e, pack, moment) => {
   send({ type: 'playSound', pack, moment });
 });
 
-// ---------- Pomodoro timer ----------
+// ---------- focus timer ----------
 const POMO_KEY = 'CommandOrControl+Alt+P';
-const POMO_KEY_LABEL = IS_MAC ? '⌘⌥P' : 'Ctrl+Alt+P';
 const mmss = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 function sendPomo(st = pomo.status()) { send({ type: 'pomo', ...st, dnd: holding() }); }
 function startPomodoro() {
   pomo = new Pomodoro({
     settings, save: saveSettings,
-    onChange: (st) => { sendPomo(st); if (!holding()) releaseReminders(true); },
-    onEvent: (name, st) => send({ type: 'pomoEvent', name, status: { ...st, short: settings.pomo.short, long: settings.pomo.long, focus: settings.pomo.focus } }),
+    onChange: (st) => {
+      sendPomo(st);
+      if (!holding()) releaseReminders(true);
+      if (timerWin && !timerWin.isDestroyed()) timerWin.webContents.send('timer:update', timerSnapshot());
+    },
+    onEvent: (name, st) => send({ type: 'pomoEvent', name, status: st }),
   });
   // meetings starting soon get through even while you focus
   setInterval(() => { if (heldReminders.length) releaseReminders(!holding()); }, 15000);
   try { if (!globalShortcut.register(POMO_KEY, () => pomo.toggle())) console.error('[pomo] shortcut is taken'); } catch (e) { console.error('[pomo]', e.message); }
 }
-// today's things that aren't crossed out yet, to pick one to focus on
-function pomoTasks() {
-  if (!todo || !todo.sources().length) return [];
-  const s = todo.snapshot();
-  return [...s.overdue, ...s.today].filter((it) => !it.mark).slice(0, 12);
-}
 function pomoMenu() {
   const st = pomo.status();
-  const c = settings.pomo;
-  const lengths = (k, label, unit) => ({ label: label + ': ' + c[k] + unit, submenu: CHOICES[k].map((v) => ({ label: v + unit, type: 'radio', checked: c[k] === v, click: () => pomo.setLengths({ [k]: v }) })) });
-  const preset = pomo.preset();
+  const c = pomo.cfg;
+  const key = { accelerator: POMO_KEY, registerAccelerator: false };
   const items = [];
-  const taskItems = pomoTasks().map((it) => ({ label: short(it.title, 40) + (it.start ? '  ' + clockTime(new Date(it.start)) : ''), click: () => pomo.start({ key: it.key, title: it.title }) }));
-  if (st.phase === 'idle' || st.phase === 'ready') {
-    items.push({ label: (st.phase === 'ready' ? 'Start next round' : 'Start focus') + ' (' + c.focus + ' min)', accelerator: POMO_KEY, registerAccelerator: false, click: () => pomo.start(st.phase === 'ready' ? undefined : null) });
-    items.push({ label: 'Focus on a to-do', enabled: taskItems.length > 0, submenu: taskItems.length ? taskItems : [{ label: 'Nothing left for today', enabled: false }] });
-    if (st.phase === 'ready') items.push({ label: 'Stop the timer', click: () => pomo.stop() });
+  if (st.phase === 'idle' || (st.waiting && st.phase === 'focus')) {
+    items.push({ label: 'Start focus (' + c.focus + ' min)', ...key, click: () => pomo.start() });
+  } else if (st.waiting) {
+    items.push({ label: 'Start ' + (st.phase === 'long' ? 'long break' : 'break') + ' (' + st.next + ' min)', ...key, click: () => pomo.start() });
+    items.push({ label: 'Skip break', click: () => pomo.skip() });
   } else {
-    const what = st.phase === 'focus' ? '🍅 Focus' : st.phase === 'long' ? '☕ Long break' : '☕ Break';
-    items.push({ label: what + ' · ' + mmss(st.left) + ' left' + (st.paused ? ' (paused)' : '') + ' · round ' + st.round + ' of ' + st.rounds, enabled: false });
-    if (st.task) items.push({ label: 'On: ' + short(st.task.title, 40), enabled: false });
-    items.push(st.paused ? { label: 'Resume', accelerator: POMO_KEY, registerAccelerator: false, click: () => pomo.resume() } : { label: 'Pause', accelerator: POMO_KEY, registerAccelerator: false, click: () => pomo.pause() });
+    const what = st.phase === 'focus' ? 'Focus' : st.phase === 'long' ? 'Long break' : 'Break';
+    items.push({ label: what + ' · ' + mmss(st.left) + ' left' + (st.paused ? ' (paused)' : ''), enabled: false });
+    items.push(st.paused ? { label: 'Resume', ...key, click: () => pomo.resume() } : { label: 'Pause', ...key, click: () => pomo.pause() });
     items.push({ label: st.phase === 'focus' ? 'Skip to break' : 'Skip break', click: () => pomo.skip() });
-    items.push({ label: 'Stop the timer', click: () => pomo.stop() });
   }
+  if (st.phase !== 'idle') items.push({ label: 'Stop', click: () => pomo.stop() });
   items.push({ type: 'separator' });
-  items.push({ label: 'Today: ' + (st.today ? '🍅'.repeat(Math.min(st.today, 8)) + (st.today > 8 ? ' ' + st.today : '') : 'no tomatoes yet') + (st.streak > 1 ? ' · ' + st.streak + '-day streak 🔥' : ''), enabled: false });
-  items.push({ type: 'separator' });
-  items.push({ label: 'Timer lengths', submenu: [
-    ...PRESETS.map(([id, label, v]) => ({ label, type: 'radio', checked: preset === id, click: () => pomo.setLengths(v) })),
-    { label: 'Custom', type: 'radio', checked: preset === 'custom', enabled: false },
-    { type: 'separator' },
-    lengths('focus', 'Focus', ' min'), lengths('short', 'Break', ' min'), lengths('long', 'Long break', ' min'),
-    { label: 'Long break after: ' + c.rounds + ' rounds', submenu: CHOICES.rounds.map((v) => ({ label: v + ' rounds', type: 'radio', checked: c.rounds === v, click: () => pomo.setLengths({ rounds: v }) })) },
-  ] });
-  items.push({ label: 'Hold reminders while I focus', type: 'checkbox', checked: c.dnd, click: (mi) => pomo.setLengths({ dnd: mi.checked }) });
+  items.push({ label: 'Timer settings…', click: openTimerWindow });
   return items;
 }
+
+// ---------- Timer settings window ----------
+let timerWin = null;
+function openTimerWindow() {
+  if (timerWin && !timerWin.isDestroyed()) { timerWin.show(); timerWin.focus(); return; }
+  timerWin = new BrowserWindow({
+    width: 440, height: 640, minWidth: 380, minHeight: 480,
+    title: 'Timer settings', backgroundColor: '#fff4ec', autoHideMenuBar: true, show: false,
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'timer-preload.js'), contextIsolation: true, sandbox: true },
+  });
+  timerWin.setMenu(null);
+  timerWin.loadFile(path.join(__dirname, 'renderer', 'timer.html'), { query: { platform: process.platform } });
+  timerWin.once('ready-to-show', () => timerWin.show());
+  timerWin.on('closed', () => { timerWin = null; });
+  timerWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  timerWin.webContents.on('will-navigate', (e) => e.preventDefault());
+}
+const fromTimerWin = (e) => timerWin && !timerWin.isDestroyed() && e.sender === timerWin.webContents;
+const timerSnapshot = () => ({ ...pomo.cfg, status: pomo.status() });
+ipcMain.handle('timer:get', (e) => (fromTimerWin(e) && pomo ? timerSnapshot() : null));
+ipcMain.on('timer:set', (e, patch) => { if (fromTimerWin(e) && pomo && patch && typeof patch === 'object') pomo.setSettings(patch); });
 
 // ---------- tray ----------
 function trayIcon() {
@@ -665,7 +665,7 @@ function buildMenu() {
     { label: 'Desk Pet', enabled: false },
     { label: 'How your pet reacts…', click: openGuide },
     { type: 'separator' },
-    { label: pomo && pomo.running ? (pomo.phase === 'focus' ? '🍅 Focus ' : '☕ Break ') + mmss(pomo.left()) + (pomo.paused ? ' (paused)' : '') : '🍅 Pomodoro timer', submenu: pomo ? pomoMenu() : [] },
+    { label: pomo && pomo.running ? (pomo.phase === 'focus' ? '🍅 Focus ' : '☕ Break ') + mmss(pomo.left()) + (pomo.paused ? ' (paused)' : '') : '🍅 Focus timer', submenu: pomo ? pomoMenu() : [] },
     { type: 'separator' },
     { label: hookState.installed ? 'Claude Code hooks: installed ✓' : 'Connect to Claude Code (install hooks)', click: () => {
         const r = hooks.install(PORT);

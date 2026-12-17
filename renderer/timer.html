@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Timer settings</title>
+<link rel="stylesheet" href="timer.css">
+</head>
+<body>
+  <main>
+    <header>
+      <span class="tomato" aria-hidden="true">🍅</span>
+      <div>
+        <h1>Timer</h1>
+        <p id="now" class="now">Not running</p>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>Time <small>(minutes)</small></h2>
+      <div class="times">
+        <div class="time focus"><span class="emoji" aria-hidden="true">🍅</span><label for="focus">Focus</label>
+          <div class="stepper"><button data-for="focus" data-d="-1" aria-label="Less focus time">−</button><input id="focus" type="number" min="1" max="180" inputmode="numeric"><button data-for="focus" data-d="1" aria-label="More focus time">+</button></div></div>
+        <div class="time short"><span class="emoji" aria-hidden="true">☕</span><label for="short">Short break</label>
+          <div class="stepper"><button data-for="short" data-d="-1" aria-label="Shorter break">−</button><input id="short" type="number" min="1" max="60" inputmode="numeric"><button data-for="short" data-d="1" aria-label="Longer break">+</button></div></div>
+        <div class="time long"><span class="emoji" aria-hidden="true">🛋️</span><label for="long">Long break</label>
+          <div class="stepper"><button data-for="long" data-d="-1" aria-label="Shorter long break">−</button><input id="long" type="number" min="1" max="90" inputmode="numeric"><button data-for="long" data-d="1" aria-label="Longer long break">+</button></div></div>
+      </div>
+    </section>
+
+    <section class="card rows">
+      <label class="row"><span><b>Auto-start breaks</b><small>Go straight into a break when focus ends</small></span>
+        <span class="switch"><input type="checkbox" id="autoBreak"><i></i></span></label>
+      <label class="row"><span><b>Auto-start focus</b><small>Start the next focus round when a break ends</small></span>
+        <span class="switch"><input type="checkbox" id="autoFocus"><i></i></span></label>
+      <div class="row"><span><b>Long break after</b><small>this many focus rounds</small></span>
+        <span class="stepper small"><button data-for="rounds" data-d="-1" aria-label="Fewer rounds">−</button><input id="rounds" type="number" min="1" max="12" inputmode="numeric" aria-label="Rounds before a long break"><button data-for="rounds" data-d="1" aria-label="More rounds">+</button></span></div>
+      <label class="row"><span><b>Hold reminders while I focus</b><small>Meetings starting in 10 minutes still come through</small></span>
+        <span class="switch"><input type="checkbox" id="dnd"><i></i></span></label>
+    </section>
+
+    <p class="foot">Start from the pet's menu or press <kbd id="key">Ctrl+Alt+P</kbd> anywhere. Click the ring above your pet to pause.</p>
+  </main>
+  <script src="timer.js"></script>
+</body>
+</html>

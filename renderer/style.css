@@ -87,12 +87,13 @@ html, body {
 .pomo circle { fill: none; stroke-width: 5.5; stroke-linecap: round; }
 .pomo .track { fill: #fffaf3; stroke: #f3e2d2; }
 .pomo .arc { stroke: #e2533f; transition: stroke .4s; }
-.pomo.break .arc { stroke: #4fae5c; }
 .pomo.paused .arc { stroke: #c9b3a0; }
+.pomo.break .arc { stroke: #4fae5c; }
+.pomo.ready .t { font-size: 15px; color: #e2533f; }
+.pomo.ready.break .t { color: #3d9a4b; }
+.pomo.ready { animation: pomo-pulse 1.6s ease-in-out infinite; }
+@keyframes pomo-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 .pomo .t {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-size: 11.5px; font-weight: 800; color: #4a2a1a; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
 }
-.pomo.ready .t { font-size: 15px; color: #e2533f; }
-.pomo.ready { animation: pomo-pulse 1.6s ease-in-out infinite; }
-@keyframes pomo-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }

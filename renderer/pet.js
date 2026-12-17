@@ -140,7 +140,7 @@ function setSound(msg) {
   if (typeof msg.volume === 'number') volume = Math.max(0, Math.min(1, msg.volume));
   if (typeof msg.doneSound === 'boolean') doneSound = msg.doneSound;
 }
-// the Pomodoro timer's own kitchen-timer dings, the same for every sound pack
+// the focus timer's own dings, the same for every sound pack
 const POMO_SOUNDS = {
   focusEnd: [[[1568, 0, 0.5], [1568, 0.24, 0.5], [2093, 0.48, 0.9]], 'triangle', 0.06],
   breakEnd: [[[1047, 0, 0.35], [1319, 0.14, 0.35], [1568, 0.28, 0.7]], 'sine', 0.07],
@@ -183,13 +183,13 @@ let userMode = 'off';      // writing | reading | working | relax | idle | away 
 let source = 'user';       // 'claude' or 'user'
 let lastClaude = 0;
 const CLAUDE_BUSY = ['thinking', 'working', 'writing', 'reading'];
-// the Pomodoro timer, as main last sent it
+// the focus timer, as main last sent it
 let pomo = { phase: 'idle' };
 let dnd = false;          // focusing with "Hold reminders while I focus": the "Claude is done" sound waits
 let heldDone = false;
 function userState() {
-  if (pomo.phase === 'focus' && !pomo.paused) return 'writing';
-  if ((pomo.phase === 'short' || pomo.phase === 'long') && !pomo.paused) return 'stretching';
+  if (pomo.phase === 'focus' && !pomo.waiting && !pomo.paused) return 'writing';
+  if ((pomo.phase === 'short' || pomo.phase === 'long') && !pomo.waiting && !pomo.paused) return 'stretching';
   if (userMode === 'writing' || userMode === 'reading' || userMode === 'working') return userMode;
   if (userMode === 'away') return 'sleeping';
   return 'idle';
@@ -241,7 +241,7 @@ function notify({ app, title, body, ttl }) {
 }
 
 // ------------------------------------------------------------------
-// Pomodoro: the ring, typing while you focus, stretching on breaks
+// Focus timer: the ring, typing while you focus, a stretch when it's over
 // ------------------------------------------------------------------
 const ring = document.getElementById('pomo');
 const ringArc = document.getElementById('pomo-arc');
@@ -249,7 +249,7 @@ const ringT = document.getElementById('pomo-t');
 const RING_LEN = 2 * Math.PI * 20;
 ringArc.style.strokeDasharray = RING_LEN;
 let pomoGot = 0;          // when the last status arrived (the time left counts down from there)
-let pomoSeq = [];         // timers for the end-of-round cheer → question → Claude's done
+let pomoSeq = [];         // timers for the end-of-round cheer → Claude's done
 function onPomo(msg) {
   const before = userState();
   pomo = msg; pomoGot = performance.now();
@@ -259,20 +259,21 @@ function onPomo(msg) {
     heldDone = false;
     if (state === 'done' && sticky) SOUNDS.done();
   }
-  if (!['focus', 'short', 'long', 'ready'].includes(pomo.phase)) heldDone = false;
+  if (pomo.phase === 'idle') heldDone = false;
   // switch between typing, stretching and whatever you're doing, unless Claude or a bubble is busy
   if (userState() !== before && (source === 'user' || state === 'idle') && !['done', 'asking', 'oops', 'notify'].includes(state)) revertToBase();
   updateRing();
 }
 function pomoLeft() { return pomo.paused ? pomo.left : Math.max(0, pomo.left - (performance.now() - pomoGot)); }
 function updateRing() {
-  const on = ['focus', 'short', 'long', 'ready'].includes(pomo.phase);
+  const on = !!pomo.phase && pomo.phase !== 'idle';
   ring.classList.toggle('hidden', !on);
   if (!on) return;
-  ring.classList.toggle('break', pomo.phase === 'short' || pomo.phase === 'long');
   ring.classList.toggle('paused', !!pomo.paused);
-  ring.classList.toggle('ready', pomo.phase === 'ready');
-  if (pomo.phase === 'ready') { ringArc.style.strokeDashoffset = 0; ringT.textContent = '▶'; return; }
+  ring.classList.toggle('break', pomo.phase === 'short' || pomo.phase === 'long');
+  ring.classList.toggle('ready', !!pomo.waiting);
+  // lined up but not started: a full ring with ▶, click it to start
+  if (pomo.waiting) { ringArc.style.strokeDashoffset = 0; ringT.textContent = '▶'; return; }
   const left = pomoLeft();
   const frac = pomo.total ? left / pomo.total : 0;
   ringArc.style.strokeDashoffset = RING_LEN * (1 - frac);
@@ -284,33 +285,21 @@ function onPomoEvent(name, st) {
   clearPomoSeq();
   lastActivity = performance.now();
   if (name === 'start') {
-    const text = st.task ? 'Focusing on “' + st.task.title + '”' : 'Focus time! ' + Math.round(st.total / 60000) + ' min';
-    setState('writing', { text, ttl: 3500, source: 'user' });
+    // the ring says it all: no bubble
+    setState(st.phase === 'focus' ? 'writing' : 'stretching', { source: 'user' });
   } else if (name === 'focus-end') {
-    // a Claude "done" that came in while you focused shows again (with its sound) once the cheer is over
+    // a ding and a quick cheer, no bubble. A Claude "done" that came in while you focused comes back
+    // (with its sound) once the cheer is over.
     const claudeDone = (state === 'done' && sticky) || heldDone;
     heldDone = false;
     pomoSound('focusEnd');
-    const mins = Math.round(st.total / 60000);
-    setState('done', { text: '🍅 Nice focus! ' + (st.phase === 'long' ? 'Long break: ' : 'Break: ') + mins + ' min', source: 'user' });
-    const steps = [];
-    if (st.task) steps.push((next) => {
-      showBubble({ text: 'Done with “' + st.task.title + '”?', kind: 'pomo-b', actions: [
-        { label: 'Yes ✓', yes: true, onClick: () => { if (window.pet && window.pet.pomoAnswer) window.pet.pomoAnswer(st.task.key, true); else setState('done', { text: 'Ticked off! ✓', ttl: 3000, source: 'user' }); pomoSeq.push(setTimeout(next, 3100)); } },
-        { label: 'Not yet', onClick: next },
-      ] });
-      pomoSeq.push(setTimeout(() => { if (askOpen) hideBubble(); next(); }, 60000));
-    });
-    if (claudeDone) steps.push(() => setState('done', { text: 'Claude is done! ✓', sticky: true }));
-    const run = () => { const f = steps.shift(); if (f) f(run); };
-    revertTimer = setTimeout(() => { revertToBase(); run(); }, 4000);
-  } else if (name === 'focus-skip') {
-    setState('stretching', { text: 'Skipped to the break', ttl: 2500, source: 'user' });
+    setState('done', { source: 'user' });
+    revertTimer = setTimeout(() => (claudeDone ? setState('done', { text: 'Claude is done! ✓', sticky: true }) : revertToBase()), 3500);
   } else if (name === 'break-end') {
     pomoSound('breakEnd');
-    setState('asking', { text: 'Break\'s over! Click me for round ' + st.round, ttl: 8000, source: 'user' });
+    setState('done', { source: 'user', ttl: 2500 });
   } else if (name === 'stop') {
-    setState('idle', { text: 'Timer stopped', ttl: 2500, source: 'user' });
+    revertToBase();
   }
 }
 window.__pomo = (msg) => onPomo(msg);
