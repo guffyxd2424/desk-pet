@@ -25,9 +25,8 @@ Right-click → **Pet settings → Sound** to pick a sound (Chimes, Cute squeaks
 | a calendar event or timed to-do is 30 min away | holds up its phone with the thing, time and place (stays up for 5 minutes or until you click) |
 | a to-do with only a date is due | holds up its phone with 📌 Tomorrow (from 4 PM the day before) and 📌 Today (in the morning) |
 | your computer starts, or you click a calm pet | shows Today's card, a sticky note with today's things and what's tomorrow |
-| a Pomodoro focus round is on  | shows a red countdown ring above its head and types on its laptop with you |
-| a focus round ends            | plays a kitchen-timer ding, cheers, and asks "Done with …?" if you picked a to-do |
-| you're on a Pomodoro break    | the ring turns green and it stretches and sways                |
+| the focus timer is running    | shows a red countdown ring above its head and types on its laptop with you |
+| the focus timer runs out      | plays a kitchen-timer ding, cheers, stretches, and asks "Done with …?" if you picked a to-do |
 | a new version is ready        | holds up its phone saying "Click me to update"                |
 | it's 10 PM – 6 AM             | wears a nightcap, droopy eyes, yawns, naps sooner             |
 | nothing happens for a while   | small fidgets (wave, stretch, hop), then naps                 |
@@ -73,22 +72,21 @@ What you'll see:
 - **Crossing off:** in the to-do window, click a thing once to cross it out and again to remove it. Crossed out things stop reminding you. Your sheet is never changed.
 - Things from the last 14 days that you never crossed out carry over to today as **Overdue**. Rows marked done in the sheet are skipped.
 
-## Pomodoro timer
-Right-click the pet → **🍅 Pomodoro timer → Start focus**, or press **Ctrl+Alt+P** (**⌘⌥P** on a Mac) anywhere.
+## Focus timer
+Right-click the pet → **🍅 Focus timer** and pick **Focus 15, 25, 30, 45, 60 or 90 min**, or press **Ctrl+Alt+P** (**⌘⌥P** on a Mac) anywhere to start the length you used last.
 
-- **Classic lengths:** 25 minutes of focus, a 5 minute break, and a 15 minute break after every 4th round. Pick *Short* or *Long* under **Timer lengths**, or set each length yourself.
-- **The ring** above the pet's head counts down (red for focus, green for breaks). Click it, or press the shortcut, to pause and resume. **Skip to break**, **Skip break** and **Stop the timer** are in the menu.
-- **Focus on a to-do:** pick one of today's things under **Focus on a to-do**. When the round ends the pet asks "Done with …?" and **Yes ✓** crosses it off your list.
-- **When a round ends** the pet dings, cheers and stretches through the break. When the break is over it says so and waits: click the pet or press the shortcut for the next round.
-- **Do not disturb:** while you focus, calendar and to-do reminders wait for your break, and the "Claude is done" sound plays at the break. Meetings starting within 10 minutes still come through. Phone notifications aren't held. Turn this off with **Hold reminders while I focus**.
-- **Tomatoes:** every finished round adds a 🍅 to today's count in the menu, with your streak of days in a row.
+- **The ring** above the pet's head counts down. Click it, or press the shortcut, to pause and resume. **Stop** is in the menu.
+- **Focus on a to-do:** pick one of today's things. When the time is up the pet asks "Done with …?" and **Yes ✓** crosses it off your list.
+- **When the time is up** the pet dings, cheers and has a good stretch.
+- **Do not disturb:** while the timer runs, calendar and to-do reminders wait, and so does the "Claude is done" sound. Meetings starting within 10 minutes still come through. Phone notifications aren't held. Turn this off with **Hold reminders while I focus**.
+- **Tomatoes:** every finished timer adds a 🍅 to today's count in the menu, with your streak of days in a row.
 
 ## How it works
 - **Claude Code**: "Connect" adds small hooks to `%USERPROFILE%\.claude\settings.json` (a backup is saved as `settings.json.before-redpanda.bak`). Each hook sends the event to the pet on `127.0.0.1:47823`, your own computer only.
 - **Notifications**: the pet checks for new Windows notifications every couple of seconds by reading a copy of Windows' notification list (it never changes it). **Phone notifications** come through Windows' **Phone Link** app: pair your phone and turn on its notifications there.
 - **Work along with me**: the pet follows the app in front and whether you've typed or moved the mouse in the last 45 seconds. Claude's moments (needs your answer, done, oops) and notifications always take over first, and while Claude is busy its actions win. Nothing is recorded or sent anywhere. Turn it off in the right-click menu.
 - **Drag the pet anywhere**: press on it and move the mouse. It remembers where you put it. Right-click → **Pet settings → Move to corner** puts it back in a corner.
-- Click the pet to dismiss a bubble or boop it. Right-click for the menu: Pomodoro timer, character, corner, size, sound, night mode, animation previews, quit.
+- Click the pet to dismiss a bubble or boop it. Right-click for the menu: focus timer, character, corner, size, sound, night mode, animation previews, quit.
 
 ## Send your own states
 ```
