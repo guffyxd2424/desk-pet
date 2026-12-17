@@ -15,7 +15,7 @@ body {
   padding: 20px 18px 22px; overflow-x: hidden;
 }
 main { max-width: 460px; margin: 0 auto; }
-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .tomato { font-size: 40px; display: inline-block; animation: wobble 3s ease-in-out infinite; filter: drop-shadow(0 4px 4px rgba(200,70,40,.25)); }
 @keyframes wobble { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg) translateY(-2px); } }
 h1 { font: 600 30px/1 Fredoka, sans-serif; margin: 0; letter-spacing: .01em; }
@@ -71,3 +71,22 @@ div.row { cursor: default; }
 .foot { text-align: center; font-size: 13px; color: var(--soft); margin: 6px 0 0; line-height: 1.5; }
 kbd { font: 700 12px Nunito, sans-serif; background: #fff; border-radius: 6px; padding: 1px 6px; box-shadow: 0 2px 0 #ecd6c6; color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .tomato { animation: none; } }
+
+/* the big start button */
+.controls { display: flex; gap: 8px; margin-bottom: 14px; }
+.go {
+  flex: 1; height: 50px; border: 0; border-radius: 25px; cursor: pointer; color: #fff;
+  font: 600 20px Fredoka, sans-serif; letter-spacing: .01em; background: var(--tomato);
+  box-shadow: 0 4px 0 var(--tomato-d), 0 10px 20px rgba(226, 83, 63, .25); transition: transform .1s, box-shadow .1s;
+}
+.go:hover { transform: translateY(-1px); }
+.go:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--tomato-d); }
+.go.break { background: var(--mint); box-shadow: 0 4px 0 #3e9c69, 0 10px 20px rgba(62, 156, 105, .25); }
+.go.break:active { box-shadow: 0 1px 0 #3e9c69; }
+.go.pause { background: #fff; color: var(--tomato-d); box-shadow: 0 4px 0 #f1cfc4, 0 10px 20px rgba(120, 60, 30, .08); }
+.stop {
+  height: 50px; padding: 0 18px; border: 0; border-radius: 25px; cursor: pointer; background: #fff; color: var(--soft);
+  font: 600 16px Fredoka, sans-serif; box-shadow: 0 4px 0 #f1dccd;
+}
+.stop:active { transform: translateY(3px); box-shadow: 0 1px 0 #f1dccd; }
+.go:focus-visible, .stop:focus-visible { outline: 3px solid #ffc2b8; outline-offset: 2px; }

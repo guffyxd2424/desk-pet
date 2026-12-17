@@ -639,29 +639,29 @@ function animate() {
   renderer.render(scene, camera);
 }
 
-// the ring floats just above the top of the head; it ducks to the side while a bubble is up
+// the ring sits beside the head, on the right, so it doesn't cover more of the screen than the pet does
 const headBox = new THREE.Box3();
 const ringPt = new THREE.Vector3();
-let ringChar = null, ringTop = 0, ringFrame = 0;
+let ringChar = null, ringFrame = 0;
 function placeRing() {
   if (ring.classList.contains('hidden')) return;
   if (ringChar !== R) {
     ringChar = R; headBox.makeEmpty();
     R.root.updateMatrixWorld(true);
-    // only the body itself: props like the hat or thought cloud are hidden groups higher up
+    // only the head itself: props like the hat or thought cloud are hidden groups
     const shown = (o) => { for (; o; o = o.parent) if (!o.visible || (o.userData.s !== undefined && o.userData.s < 0.5)) return false; return true; };
-    for (const m of R.pickables) if (shown(m)) headBox.expandByObject(m);
-    ringTop = headBox.max.y;
+    R.headG.traverse((m) => { if (m.isMesh && R.pickables.includes(m) && shown(m)) headBox.expandByObject(m); });
+    if (headBox.isEmpty()) for (const m of R.pickables) headBox.expandByObject(m);
   }
-  ringPt.set(0, ringTop + 0.02, 0).applyMatrix4(R.root.matrixWorld).project(camera);
   const zoom = parseFloat(ring.style.zoom) || 1;
+  // the head's right edge, a little above its middle
+  ringPt.set(headBox.max.x, headBox.min.y + (headBox.max.y - headBox.min.y) * 0.62, 0).applyMatrix4(R.root.matrixWorld).project(camera);
   const x = (ringPt.x + 1) / 2 * window.innerWidth, y = (1 - ringPt.y) / 2 * window.innerHeight;
-  const bubbleUp = !bubble.classList.contains('hidden');
-  const r = bubble.getBoundingClientRect();
-  let left = x / zoom, top = y / zoom - 50;
-  // a bubble is up: sit just under it, beside the head
-  if (bubbleUp && top * zoom < r.bottom + 4) { left = Math.min((x + 64 * zoom) / zoom, window.innerWidth / zoom - 26); top = (r.bottom + 4) / zoom; }
-  ring.style.left = left + 'px';
+  let cx = x / zoom + 22, top = y / zoom - 24;
+  cx = Math.min(cx, window.innerWidth / zoom - 26);
+  // a bubble is up: stay just under it
+  if (!bubble.classList.contains('hidden')) { const r = bubble.getBoundingClientRect(); top = Math.max(top, (r.bottom + 4) / zoom); }
+  ring.style.left = cx + 'px';
   ring.style.top = Math.max(2, top) + 'px';
   if (++ringFrame % 8 === 0) updateRing();
 }

@@ -6,15 +6,39 @@ const FLAGS = ['autoBreak', 'autoFocus', 'dnd'];
 const el = (id) => document.getElementById(id);
 const api = window.timer || { get: async () => ({ focus: 25, short: 5, long: 15, rounds: 4, autoBreak: false, autoFocus: false, dnd: true, status: { phase: 'idle' } }), set: () => {}, onUpdate: () => {} };
 
+let last = null, got = 0;
+const mmss = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+// the big button: start what's next, or pause and resume; and the time left under the title
+function showStatus() {
+  const st = (last && last.status) || { phase: 'idle' };
+  const idle = !st.phase || st.phase === 'idle';
+  const isBreak = st.phase === 'short' || st.phase === 'long';
+  const go = el('go');
+  go.className = 'go';
+  if (idle || st.waiting) {
+    go.textContent = isBreak ? '▶ Start ' + (st.phase === 'long' ? 'long break' : 'break') : '▶ Start focus';
+    if (isBreak) go.classList.add('break');
+  } else {
+    go.textContent = st.paused ? '▶ Resume' : '❚❚ Pause';
+    if (!st.paused) go.classList.add('pause');
+  }
+  el('stop').hidden = idle;
+  const now = el('now');
+  const left = st.paused ? st.left : Math.max(0, (st.left || 0) - (Date.now() - got));
+  const what = st.phase === 'focus' ? 'Focusing' : st.phase === 'long' ? 'Long break' : 'On a break';
+  now.className = 'now' + (idle || st.waiting ? '' : st.phase === 'focus' ? ' on' : ' break');
+  now.textContent = idle ? 'Not running' : st.waiting ? (isBreak ? 'Break is ready when you are' : 'Ready for the next focus round') : what + ' · ' + mmss(left) + (st.paused ? ' (paused)' : ' left');
+}
+setInterval(showStatus, 500);
+el('go').addEventListener('click', () => api.action && api.action('toggle'));
+el('stop').addEventListener('click', () => api.action && api.action('stop'));
+
 function show(snap) {
   if (!snap) return;
+  last = snap; got = Date.now();
+  showStatus();
   for (const k of NUMS) if (document.activeElement !== el(k)) el(k).value = snap[k];
   for (const k of FLAGS) el(k).checked = !!snap[k];
-  const st = snap.status || {};
-  const now = el('now');
-  const what = st.phase === 'focus' ? 'Focusing' : st.phase === 'long' ? 'Long break' : st.phase === 'short' ? 'On a break' : '';
-  now.className = 'now' + (st.phase === 'focus' && !st.waiting ? ' on' : st.phase !== 'idle' && !st.waiting ? ' break' : '');
-  now.textContent = st.phase === 'idle' || !st.phase ? 'Not running' : st.waiting ? (st.phase === 'focus' ? 'Ready for the next focus round' : 'Break is ready when you are') : what + (st.paused ? ' (paused)' : '');
 }
 function commit(k) {
   const input = el(k);
