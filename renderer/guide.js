@@ -25,6 +25,7 @@ function later(ms, fn) { timers.push(setTimeout(fn, ms)); }
 let nightByTry = false;   // night turned on by the Night time card (not the checkbox) ends with the next try
 function calm() {
   timers.forEach(clearTimeout); timers = [];
+  send({ type: 'pomo', phase: 'idle' });
   showAgenda(false);
   if (nightByTry) setNight(false);
   send({ type: 'held', on: false });
@@ -41,6 +42,12 @@ const CLAUDE_ON = RIGHT_CLICK + ' → Connect to Claude Code, then restart Claud
 const SETTINGS = RIGHT_CLICK + ' → Pet settings → ';
 const FOLLOW_ON = SETTINGS + 'Work along with me (on by default).';
 const TODO_ON = RIGHT_CLICK + ' → To-do list… and add your Google Calendar, Google Sheet or Excel file.';
+const POMO_KEY = IS_MAC ? '⌘⌥P' : 'Ctrl+Alt+P';
+const POMO_ON = RIGHT_CLICK + ' → 🍅 Pomodoro timer → Start focus, or press ' + POMO_KEY + ' anywhere.';
+// the guide's own pretend timer, so the ring counts down like the real one
+const MIN = 60000;
+const pomoStatus = (phase, mins, extra = {}) => ({ phase, left: mins * MIN - 1000, total: mins * MIN, paused: false, round: 1, rounds: 4, task: null, ...extra });
+const DEMO_TASK = { key: 'demo', title: 'Write the report' };
 
 const SECTIONS = [
   {
@@ -88,7 +95,39 @@ const SECTIONS = [
         run: () => { showAgenda(true); later(12000, () => showAgenda(false)); } },
       { icon: '⬆️', name: 'A new version is ready', when: 'Desk Pet finds an update (it checks every few hours).',
         does: 'Holds up its phone saying "New version! Click me to update". Click the pet to install it now, or it installs by itself next time you step away.',
-        run: () => send({ type: 'notify', app: 'Desk Pet', title: 'New version 2.9.1!', body: 'Click me to update', ttl: 9000 }) },
+        run: () => send({ type: 'notify', app: 'Desk Pet', title: 'New version 2.10.0!', body: 'Click me to update', ttl: 9000 }) },
+    ],
+  },
+  {
+    title: 'Pomodoro timer',
+    intro: 'Focus in rounds: 25 minutes of work, a 5 minute break, and a 15 minute break after every 4th round. A ring above the pet\'s head counts down; click it to pause or resume. Change the lengths under 🍅 Pomodoro timer → Timer lengths.',
+    items: [
+      { icon: '🍅', name: 'Focus round', when: 'You start the timer from the menu or with ' + POMO_KEY + '. You can pick one of today\'s to-dos to focus on.',
+        does: 'A red ring appears above its head and counts down. The pet types on its laptop with you the whole time, and says which to-do you are on.', on: POMO_ON,
+        run: () => { send({ type: 'pomoEvent', name: 'start', status: pomoStatus('focus', 25, { task: DEMO_TASK }) }); send({ type: 'pomo', ...pomoStatus('focus', 25, { task: DEMO_TASK }), dnd: true }); } },
+      { icon: '🎉', name: 'Round done', when: 'The focus time runs out.',
+        does: 'Plays a kitchen-timer ding, cheers and adds a tomato to today\'s count. If you picked a to-do, it asks "Done with …?": Yes ✓ crosses it off your list.', on: POMO_ON,
+        run: () => {
+          send({ type: 'pomo', ...pomoStatus('focus', 25, { left: 1000, task: DEMO_TASK }), dnd: true });
+          later(300, () => { send({ type: 'pomoEvent', name: 'focus-end', status: pomoStatus('short', 5, { task: DEMO_TASK }) }); send({ type: 'pomo', ...pomoStatus('short', 5) }); });
+        } },
+      { icon: '🧘', name: 'Break', when: 'A break is on (5 minutes, or 15 after every 4th round).',
+        does: 'The ring turns green and the pet stretches its arms up and sways side to side, with a little shake-out now and then.', on: POMO_ON,
+        run: () => send({ type: 'pomo', ...pomoStatus('short', 5) }) },
+      { icon: '⏰', name: 'Break\'s over', when: 'The break runs out.',
+        does: 'Plays a bright little chime, waves and says "Break\'s over!". The ring shows ▶ and waits: click the pet or press ' + POMO_KEY + ' to start the next round.', on: POMO_ON,
+        run: () => { send({ type: 'pomoEvent', name: 'break-end', status: pomoStatus('ready', 0, { round: 2 }) }); send({ type: 'pomo', ...pomoStatus('ready', 0, { round: 2, left: 0, total: 0 }) }); } },
+      { icon: '🔕', name: 'Do not disturb', when: 'While you focus.',
+        does: 'Calendar and to-do reminders wait until your break, and the "Claude is done" sound plays at the break instead. Meetings starting in 10 minutes or less still come through straight away. Phone notifications are not held.',
+        on: RIGHT_CLICK + ' → 🍅 Pomodoro timer → Hold reminders while I focus (on by default).',
+        run: () => {
+          send({ type: 'pomo', ...pomoStatus('focus', 25), dnd: true });
+          later(1500, () => send({ type: 'notify', app: '📅 In 8 min', title: 'Team standup', body: 'at 10:00 AM · Room 4', ttl: 8000 }));
+        } },
+      { icon: '📊', name: 'Tomato count', when: 'Every focus round you finish (skipped rounds don\'t count).',
+        does: 'The menu shows today\'s tomatoes, like 🍅🍅🍅, and your streak of days in a row with at least one.',
+        on: RIGHT_CLICK + ' → 🍅 Pomodoro timer.',
+        run: () => send({ type: 'state', state: 'done', text: 'Today: 🍅🍅🍅 · 5-day streak 🔥', ttl: 4000, source: 'user' }) },
     ],
   },
   {
@@ -211,6 +250,8 @@ const agenda = document.getElementById('agenda');
 agenda.src = 'agenda.html?demo=1';
 function showAgenda(on) { agenda.classList.toggle('hidden', !on); }
 window.addEventListener('message', (e) => {
+  // the ring on the guide's pet: pretend to pause and resume
+  if (e.source === frame.contentWindow && e.data && e.data.type === 'pomo-ring') { send({ type: 'state', state: 'idle', text: 'In the real pet this pauses the timer', ttl: 2500, source: 'user' }); return; }
   if (e.source !== agenda.contentWindow) return;
   if (e.data && e.data.type === 'agenda-close') showAgenda(false);
   if (e.data && e.data.type === 'agenda-size') agenda.style.height = Math.max(60, Math.min(340, +e.data.h || 200)) + 'px';

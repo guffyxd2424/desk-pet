@@ -34,7 +34,7 @@ section{padding:80px 24px;max-width:1120px;margin:0 auto}
 .bubble{position:absolute;z-index:2;top:10%;right:6%;background:#e5f6df;color:#2f6b2a;font-weight:800;padding:10px 18px;border-radius:18px;box-shadow:0 4px 14px rgba(0,0,0,.08);animation:pop 3.2s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-12px) rotate(-2deg)}}
 @keyframes pop{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
-.reactions{display:grid;grid-template-columns:repeat(5,1fr);gap:18px}
+.reactions{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
 .reactions figure,.pets figure{margin:0;background:var(--card);border-radius:var(--r);overflow:hidden;box-shadow:0 8px 24px rgba(120,80,40,.08);transition:transform .2s}
 .reactions figure:hover,.pets figure:hover{transform:translateY(-6px) rotate(-1deg)}
 .reactions img{background:#f5e3cf}
@@ -72,7 +72,6 @@ footer{display:flex;justify-content:center;align-items:center;gap:10px;padding:4
   .hero,.extras{grid-template-columns:1fr}
   .hero-art{max-width:380px;margin:0 auto;order:-1}
   .reactions{grid-template-columns:repeat(2,1fr)}
-  .reactions figure:last-child{grid-column:span 2;max-width:50%;justify-self:center}
   .pets{grid-template-columns:repeat(2,1fr)}
   .extra-list,.steps,.moods{grid-template-columns:1fr}
   .shot{max-width:360px;margin:0 auto;transform:none}

@@ -40,18 +40,33 @@ const bubble = document.getElementById('bubble');
 const bubbleApp = document.getElementById('bubble-app');
 const bubbleText = document.getElementById('bubble-text');
 const zzz = document.getElementById('zzz');
+const bubbleActions = document.getElementById('bubble-actions');
 
-function showBubble({ text = '', app = '', title = '', body = '', kind = '' }) {
+// actions: [{ label, yes, onClick }] shows buttons under the text (and keeps the bubble clickable)
+function showBubble({ text = '', app = '', title = '', body = '', kind = '', actions = null }) {
   bubbleText.textContent = '';
+  bubbleActions.textContent = '';
+  askOpen = false;
+  if (actions) {
+    askOpen = true;
+    for (const a of actions) {
+      const b = document.createElement('button');
+      b.textContent = a.label;
+      if (a.yes) b.className = 'yes';
+      b.addEventListener('click', (e) => { e.stopPropagation(); askOpen = false; hideBubble(); a.onClick && a.onClick(); });
+      bubbleActions.append(b);
+    }
+  }
   if (title || body) {
     const t = document.createElement('span'); t.className = 'title'; t.textContent = title;
     const b = document.createElement('span'); b.className = 'body'; b.textContent = (title && body ? ' ' : '') + body;
     bubbleText.append(t, b);
   } else bubbleText.textContent = text;
   bubbleApp.textContent = app;
-  bubble.className = 'bubble' + (app ? ' has-app' : '') + (kind ? ' ' + kind : '');
+  bubble.className = 'bubble' + (app ? ' has-app' : '') + (kind ? ' ' + kind : '') + (actions ? ' ask' : '');
 }
-function hideBubble() { bubble.classList.add('hidden'); }
+let askOpen = false;
+function hideBubble() { bubble.classList.add('hidden'); askOpen = false; }
 
 // ------------------------------------------------------------------
 // Sounds
@@ -125,6 +140,12 @@ function setSound(msg) {
   if (typeof msg.volume === 'number') volume = Math.max(0, Math.min(1, msg.volume));
   if (typeof msg.doneSound === 'boolean') doneSound = msg.doneSound;
 }
+// the Pomodoro timer's own kitchen-timer dings, the same for every sound pack
+const POMO_SOUNDS = {
+  focusEnd: [[[1568, 0, 0.5], [1568, 0.24, 0.5], [2093, 0.48, 0.9]], 'triangle', 0.06],
+  breakEnd: [[[1047, 0, 0.35], [1319, 0.14, 0.35], [1568, 0.28, 0.7]], 'sine', 0.07],
+};
+function pomoSound(which, force = false) { const s = POMO_SOUNDS[which]; if (s) chime(s[0], s[1], s[2], force); }
 const SOUNDS = {
   asking: () => playSound('asking'),
   notify: () => playSound('notify'),
@@ -162,7 +183,13 @@ let userMode = 'off';      // writing | reading | working | relax | idle | away 
 let source = 'user';       // 'claude' or 'user'
 let lastClaude = 0;
 const CLAUDE_BUSY = ['thinking', 'working', 'writing', 'reading'];
+// the Pomodoro timer, as main last sent it
+let pomo = { phase: 'idle' };
+let dnd = false;          // focusing with "Hold reminders while I focus": the "Claude is done" sound waits
+let heldDone = false;
 function userState() {
+  if (pomo.phase === 'focus' && !pomo.paused) return 'writing';
+  if ((pomo.phase === 'short' || pomo.phase === 'long') && !pomo.paused) return 'stretching';
   if (userMode === 'writing' || userMode === 'reading' || userMode === 'working') return userMode;
   if (userMode === 'away') return 'sleeping';
   return 'idle';
@@ -190,7 +217,7 @@ function setState(next, { text, ttl, alert, then, source: src, sticky: stick, qu
   if (next === 'asking' && alert) SOUNDS.asking();
   if (next === 'oops') SOUNDS.oops();
   // once when Claude finishes (the waiting 'done'): not for the pet's other cheers, not when it comes back after a notification
-  if (sticky && !quiet) SOUNDS.done();
+  if (sticky && !quiet) { if (dnd) heldDone = true; else SOUNDS.done(); }
   if (ttl) revertTimer = setTimeout(() => (then ? setState(then) : revertToBase()), ttl);
   // a waiting 'done' gives up after 20 minutes
   if (sticky) revertTimer = setTimeout(revertToBase, 20 * 60 * 1000);
@@ -213,6 +240,82 @@ function notify({ app, title, body, ttl }) {
   }, ttl || 8000);
 }
 
+// ------------------------------------------------------------------
+// Pomodoro: the ring, typing while you focus, stretching on breaks
+// ------------------------------------------------------------------
+const ring = document.getElementById('pomo');
+const ringArc = document.getElementById('pomo-arc');
+const ringT = document.getElementById('pomo-t');
+const RING_LEN = 2 * Math.PI * 20;
+ringArc.style.strokeDasharray = RING_LEN;
+let pomoGot = 0;          // when the last status arrived (the time left counts down from there)
+let pomoSeq = [];         // timers for the end-of-round cheer → question → Claude's done
+function onPomo(msg) {
+  const before = userState();
+  pomo = msg; pomoGot = performance.now();
+  const wasDnd = dnd;
+  dnd = !!msg.dnd;
+  if (wasDnd && !dnd && heldDone) {
+    heldDone = false;
+    if (state === 'done' && sticky) SOUNDS.done();
+  }
+  if (!['focus', 'short', 'long', 'ready'].includes(pomo.phase)) heldDone = false;
+  // switch between typing, stretching and whatever you're doing, unless Claude or a bubble is busy
+  if (userState() !== before && (source === 'user' || state === 'idle') && !['done', 'asking', 'oops', 'notify'].includes(state)) revertToBase();
+  updateRing();
+}
+function pomoLeft() { return pomo.paused ? pomo.left : Math.max(0, pomo.left - (performance.now() - pomoGot)); }
+function updateRing() {
+  const on = ['focus', 'short', 'long', 'ready'].includes(pomo.phase);
+  ring.classList.toggle('hidden', !on);
+  if (!on) return;
+  ring.classList.toggle('break', pomo.phase === 'short' || pomo.phase === 'long');
+  ring.classList.toggle('paused', !!pomo.paused);
+  ring.classList.toggle('ready', pomo.phase === 'ready');
+  if (pomo.phase === 'ready') { ringArc.style.strokeDashoffset = 0; ringT.textContent = '▶'; return; }
+  const left = pomoLeft();
+  const frac = pomo.total ? left / pomo.total : 0;
+  ringArc.style.strokeDashoffset = RING_LEN * (1 - frac);
+  const sec = Math.ceil(left / 1000);
+  ringT.textContent = pomo.paused ? '❚❚' : Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+}
+function clearPomoSeq() { pomoSeq.forEach(clearTimeout); pomoSeq = []; }
+function onPomoEvent(name, st) {
+  clearPomoSeq();
+  lastActivity = performance.now();
+  if (name === 'start') {
+    const text = st.task ? 'Focusing on “' + st.task.title + '”' : 'Focus time! ' + Math.round(st.total / 60000) + ' min';
+    setState('writing', { text, ttl: 3500, source: 'user' });
+  } else if (name === 'focus-end') {
+    // a Claude "done" that came in while you focused shows again (with its sound) once the cheer is over
+    const claudeDone = (state === 'done' && sticky) || heldDone;
+    heldDone = false;
+    pomoSound('focusEnd');
+    const mins = Math.round(st.total / 60000);
+    setState('done', { text: '🍅 Nice focus! ' + (st.phase === 'long' ? 'Long break: ' : 'Break: ') + mins + ' min', source: 'user' });
+    const steps = [];
+    if (st.task) steps.push((next) => {
+      showBubble({ text: 'Done with “' + st.task.title + '”?', kind: 'pomo-b', actions: [
+        { label: 'Yes ✓', yes: true, onClick: () => { if (window.pet && window.pet.pomoAnswer) window.pet.pomoAnswer(st.task.key, true); else setState('done', { text: 'Ticked off! ✓', ttl: 3000, source: 'user' }); pomoSeq.push(setTimeout(next, 3100)); } },
+        { label: 'Not yet', onClick: next },
+      ] });
+      pomoSeq.push(setTimeout(() => { if (askOpen) hideBubble(); next(); }, 60000));
+    });
+    if (claudeDone) steps.push(() => setState('done', { text: 'Claude is done! ✓', sticky: true }));
+    const run = () => { const f = steps.shift(); if (f) f(run); };
+    revertTimer = setTimeout(() => { revertToBase(); run(); }, 4000);
+  } else if (name === 'focus-skip') {
+    setState('stretching', { text: 'Skipped to the break', ttl: 2500, source: 'user' });
+  } else if (name === 'break-end') {
+    pomoSound('breakEnd');
+    setState('asking', { text: 'Break\'s over! Click me for round ' + st.round, ttl: 8000, source: 'user' });
+  } else if (name === 'stop') {
+    setState('idle', { text: 'Timer stopped', ttl: 2500, source: 'user' });
+  }
+}
+window.__pomo = (msg) => onPomo(msg);
+window.__pomoEvent = onPomoEvent;
+
 const CLAUDE_PLACES = ['Claude', 'terminal', 'coding'];
 function onActivity(mode, label) {
   userMode = mode;
@@ -226,6 +329,7 @@ window.__peek = () => state + '/' + source;
 
 function applyScale(sc) {
   bubble.style.zoom = Math.max(0.74, Math.min(1, sc));
+  document.getElementById('pomo').style.zoom = Math.max(0.7, Math.min(1, sc * 1.25));
   zzz.style.zoom = Math.max(0.6, sc);
 }
 if (qs.get('scale')) applyScale(+qs.get('scale'));
@@ -242,6 +346,8 @@ if (window.pet) {
     else if (msg.type === 'night') nightEnabled = msg.enabled;
     else if (msg.type === 'activity') onActivity(msg.mode, msg.label);
     else if (msg.type === 'drag') dragVx = msg.vx;
+    else if (msg.type === 'pomo') onPomo(msg);
+    else if (msg.type === 'pomoEvent') onPomoEvent(msg.name, msg.status);
   });
   window.pet.ready && window.pet.ready();
 }
@@ -268,6 +374,8 @@ if (inGuide) {
     else if (msg.type === 'held') held = !!msg.on;
     else if (msg.type === 'drag') dragVx = msg.vx;
     else if (msg.type === 'boop') petClick();
+    else if (msg.type === 'pomo') onPomo(msg);
+    else if (msg.type === 'pomoEvent') onPomoEvent(msg.name, msg.status);
     else if (msg.type === 'fidget') { setState('idle', { source: 'user' }); fidget = msg.name; fidgetUntil = performance.now() + 2600; }
   });
 }
@@ -291,7 +399,7 @@ function pose(t, st, age, night, yawn) {
     earZ: 0, tailAmp: 0.08, tailSpeed: 1.4,
     eyes: 1, happy: 0, mouth: 0, gazeY: 0,
     hat: 0, hammer: 0, cloud: 0, phone: 0, sparkle: 0, bang: 0, hop: 0, lean: 0,
-    laptop: 0, magnifier: 0, sweat: 0, nightcap: 0, shiver: 0,
+    laptop: 0, magnifier: 0, sweat: 0, nightcap: 0, shiver: 0, tilt: 0,
   };
   switch (st) {
     case 'idle':
@@ -376,6 +484,21 @@ function pose(t, st, age, night, yawn) {
       p.eyes = 1.1; p.earZ = 0.12; p.mouth = 0.35;
       p.tailAmp = 0.18; p.tailSpeed = 3;
       break;
+    case 'stretching': {
+      // a break: big slow stretches from side to side, eyes shut, then a little shake-out
+      const cyc = age % 8;
+      if (cyc < 6) {
+        const s = Math.sin(t * 1.05);
+        p.armLz = -2.75 + s * 0.15; p.armRz = 2.75 + s * 0.15;
+        p.tilt = s * 0.13; p.headZ = s * 0.2; p.squash = 1.05;
+        p.eyes = 0.15; p.happy = 0.2; p.mouth = 0.25 + Math.max(0, Math.sin(t * 0.5)) * 0.3;
+      } else {
+        p.armLz = -0.6 + Math.sin(t * 14) * 0.25; p.armRz = 0.6 - Math.sin(t * 14) * 0.25;
+        p.bob = Math.abs(Math.sin(t * 14)) * 0.02; p.mouth = 0.4; p.happy = 1;
+      }
+      p.tailAmp = 0.1; p.tailSpeed = 1.2;
+      break;
+    }
     case 'sleeping':
       p.eyes = 0;
       p.headX = 0.25; p.headZ = 0.22 + Math.sin(t * 0.9) * 0.03;
@@ -445,6 +568,7 @@ function animate() {
   R.bodyG.position.x = cur.shiver * Math.sin(t * 40) * 0.015;
   R.bodyG.scale.set(1 + (1 - cur.squash) * 0.6 + boopSq * 0.5, cur.squash - boopSq, 1 + (1 - cur.squash) * 0.6 + boopSq * 0.5);
   R.bodyG.rotation.x = cur.lean;
+  R.bodyG.rotation.z = cur.tilt;
   // swing like a pendulum while being dragged
   swing = lerp(swing, held ? Math.max(-0.5, Math.min(0.5, -dragVx * 0.03)) : 0, k * 0.8);
   dragVx *= 0.85;
@@ -522,7 +646,35 @@ function animate() {
     s.scale.setScalar(s.userData.s * (0.8 + 0.3 * Math.sin(t * 6 + i)));
   });
 
+  placeRing();
   renderer.render(scene, camera);
+}
+
+// the ring floats just above the top of the head; it ducks to the side while a bubble is up
+const headBox = new THREE.Box3();
+const ringPt = new THREE.Vector3();
+let ringChar = null, ringTop = 0, ringFrame = 0;
+function placeRing() {
+  if (ring.classList.contains('hidden')) return;
+  if (ringChar !== R) {
+    ringChar = R; headBox.makeEmpty();
+    R.root.updateMatrixWorld(true);
+    // only the body itself: props like the hat or thought cloud are hidden groups higher up
+    const shown = (o) => { for (; o; o = o.parent) if (!o.visible || (o.userData.s !== undefined && o.userData.s < 0.5)) return false; return true; };
+    for (const m of R.pickables) if (shown(m)) headBox.expandByObject(m);
+    ringTop = headBox.max.y;
+  }
+  ringPt.set(0, ringTop + 0.02, 0).applyMatrix4(R.root.matrixWorld).project(camera);
+  const zoom = parseFloat(ring.style.zoom) || 1;
+  const x = (ringPt.x + 1) / 2 * window.innerWidth, y = (1 - ringPt.y) / 2 * window.innerHeight;
+  const bubbleUp = !bubble.classList.contains('hidden');
+  const r = bubble.getBoundingClientRect();
+  let left = x / zoom, top = y / zoom - 50;
+  // a bubble is up: sit just under it, beside the head
+  if (bubbleUp && top * zoom < r.bottom + 4) { left = Math.min((x + 64 * zoom) / zoom, window.innerWidth / zoom - 26); top = (r.bottom + 4) / zoom; }
+  ring.style.left = left + 'px';
+  ring.style.top = Math.max(2, top) + 'px';
+  if (++ringFrame % 8 === 0) updateRing();
 }
 
 function resize() {
@@ -544,6 +696,8 @@ let over = false;
 function hitTest(x, y) {
   const r = bubble.getBoundingClientRect();
   if (!bubble.classList.contains('hidden') && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+  const rr = ring.getBoundingClientRect();
+  if (!ring.classList.contains('hidden') && x >= rr.left && x <= rr.right && y >= rr.top && y <= rr.bottom) return true;
   ndc.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   return ray.intersectObjects(R.pickables, false).some((h) => h.object.visible);
@@ -576,6 +730,9 @@ window.addEventListener('pointerdown', (e) => {
   // right button, or on a Mac a Control-click (two-finger click on a trackpad sends the right button)
   if (e.button === 2 || (IS_MAC_UA && e.button === 0 && e.ctrlKey)) { openMenu(); return; }
   if (e.button !== 0) return;
+  // buttons in the bubble answer the question; the ring pauses or resumes the timer
+  if (e.target.closest && e.target.closest('.actions button')) return;
+  if (e.target.closest && e.target.closest('#pomo')) { if (window.pet && window.pet.pomoRing) window.pet.pomoRing(); else if (inGuide) window.parent.postMessage({ type: 'pomo-ring' }, '*'); return; }
   press = { x: e.screenX, y: e.screenY, dragging: false };
   try { document.body.setPointerCapture(e.pointerId); } catch {}
 });

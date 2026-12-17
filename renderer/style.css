@@ -64,3 +64,35 @@ html, body {
 .bubble.oops::after { background: #ffe9e4; }
 .bubble.done { background: #e6f8e4; color: #1f4a22; box-shadow: 0 3px 0 #c6e6c1, 0 6px 14px rgba(20, 70, 30, 0.18); animation: wiggle 2.4s ease-in-out infinite; }
 .bubble.done::after { background: #e6f8e4; box-shadow: 3px 3px 0 #c6e6c1; }
+
+/* question buttons inside the bubble ("Done with this task?") */
+.bubble .actions { display: none; gap: 6px; justify-content: center; margin-top: 6px; }
+.bubble.ask .actions { display: flex; }
+.bubble .actions button {
+  font: inherit; font-size: 12px; font-weight: 700; border: 0; border-radius: 10px; padding: 4px 10px; cursor: pointer;
+  background: #f1e3d3; color: #4a2a1a; white-space: nowrap;
+}
+.bubble .actions button.yes { background: #e2533f; color: #fff; }
+.bubble.pomo-b { background: #fff0ea; color: #5a2216; box-shadow: 0 3px 0 #f2cdbf, 0 6px 14px rgba(90, 30, 10, 0.18); }
+.bubble.pomo-b::after { background: #fff0ea; box-shadow: 3px 3px 0 #f2cdbf; }
+
+/* the Pomodoro ring above the pet's head */
+.pomo {
+  position: absolute; left: 50%; top: 0; width: 48px; height: 48px; margin-left: -24px;
+  transform-origin: 50% 100%; transition: opacity .3s, transform .3s;
+  filter: drop-shadow(0 2px 3px rgba(70, 30, 10, .22)); cursor: pointer;
+}
+.pomo.hidden { opacity: 0; transform: scale(.4); pointer-events: none; }
+.pomo svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.pomo circle { fill: none; stroke-width: 5.5; stroke-linecap: round; }
+.pomo .track { fill: #fffaf3; stroke: #f3e2d2; }
+.pomo .arc { stroke: #e2533f; transition: stroke .4s; }
+.pomo.break .arc { stroke: #4fae5c; }
+.pomo.paused .arc { stroke: #c9b3a0; }
+.pomo .t {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 11.5px; font-weight: 800; color: #4a2a1a; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+}
+.pomo.ready .t { font-size: 15px; color: #e2533f; }
+.pomo.ready { animation: pomo-pulse 1.6s ease-in-out infinite; }
+@keyframes pomo-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }

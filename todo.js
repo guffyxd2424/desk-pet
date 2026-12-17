@@ -264,7 +264,7 @@ class TodoHub {
       r[k] = todayKey; changed = true;
       const mins = Math.max(1, Math.round(left / 60000));
       const icon = it.source === 'Calendar' ? '📅' : '⏰';
-      this.onRemind({ app: icon + ' In ' + mins + ' min', title: it.title, body: 'at ' + clock(it.start) + (it.location ? ' · ' + it.location : it.source !== 'Calendar' ? ' · ' + it.source : ''), ttl: 5 * 60 * 1000 });
+      this.onRemind({ app: icon + ' In ' + mins + ' min', title: it.title, body: 'at ' + clock(it.start) + (it.location ? ' · ' + it.location : it.source !== 'Calendar' ? ' · ' + it.source : ''), ttl: 5 * 60 * 1000, start: +it.start });
     }
     // date-only items: never while you're away, so you see them when you're back
     if (!this.isAway()) {
